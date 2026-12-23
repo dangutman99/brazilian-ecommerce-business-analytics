@@ -1,0 +1,20 @@
+// -----------------------------------------------------------------------------
+// VAL-10. Distribución de cuotas (pagos con tarjeta y cuotas válidas)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Expected =
+    DATATABLE (
+        "installments_group", STRING, "expected_card_payments", INTEGER,
+        { { "01", 25455 }, { "02", 12413 }, { "03", 10461 }, { "04", 7098 }, { "05", 5239 },
+          { "06", 3920 }, { "07", 1626 }, { "08", 4268 }, { "09", 644 }, { "10+", 5669 } }
+    )
+RETURN
+    ADDCOLUMNS (
+        Expected,
+        "actual_card_payments",
+            VAR CurrentGroup = [installments_group]
+            RETURN CALCULATE ( [Card Payments (Valid Installments)], fact_payments[installments_group] = CurrentGroup ),
+        "ok",
+            VAR CurrentGroup = [installments_group]
+            RETURN CALCULATE ( [Card Payments (Valid Installments)], fact_payments[installments_group] = CurrentGroup ) = [expected_card_payments]
+    )

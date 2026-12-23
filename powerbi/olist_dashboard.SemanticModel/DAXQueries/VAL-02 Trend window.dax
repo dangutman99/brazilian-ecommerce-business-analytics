@@ -1,0 +1,15 @@
+// -----------------------------------------------------------------------------
+// VAL-02. Periodo de tendencias (D1: 2017-01 a 2018-08)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Checks =
+    UNION (
+        ROW ( "check", "Delivered Orders", "expected", 96211, "actual", CALCULATE ( [Delivered Orders], dim_date[is_in_trend_period] = 1 ), "tolerance", 0 ),
+        ROW ( "check", "Product Revenue", "expected", 13181027.13, "actual", CALCULATE ( [Product Revenue], dim_date[is_in_trend_period] = 1 ), "tolerance", 0.005 ),
+        ROW ( "check", "Freight Revenue", "expected", 2192092.88, "actual", CALCULATE ( [Freight Revenue], dim_date[is_in_trend_period] = 1 ), "tolerance", 0.005 ),
+        ROW ( "check", "Gross Sales Value", "expected", 15373120.01, "actual", CALCULATE ( [Gross Sales Value], dim_date[is_in_trend_period] = 1 ), "tolerance", 0.005 ),
+        ROW ( "check", "Deliveries (G')", "expected", 96123, "actual", CALCULATE ( [Deliveries (G')], dim_date[is_in_trend_period] = 1 ), "tolerance", 0 ),
+        ROW ( "check", "Selected Period Label", "expected", 1, "actual", IF ( CALCULATE ( [Selected Period Label], dim_date[is_in_trend_period] = 1 ) = "Jan 2017 – Aug 2018", 1, 0 ), "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )

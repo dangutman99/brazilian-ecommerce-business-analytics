@@ -1,0 +1,162 @@
+// =============================================================================
+// powerbi/dax/interaction_checks.dax
+// Comprobaciones de interactividad del dashboard (Fase 6, entrega 2).
+//
+// Reproducen en DAX el efecto de los segmentadores y de los filtros de visual sobre las
+// medidas, a través de las relaciones unidireccionales R1-R7. No sustituyen la revisión
+// manual de los clics (filtrado cruzado, resaltado, tooltips), pero comprueban lo que el
+// motor calcula cuando se aplica cada filtro.
+//
+// build_pbip.py divide el archivo en una consulta por bloque (DAXQueries/INT-*.dax) y
+// open_dashboard.ps1 las ejecuta tras las validaciones VAL. Regla de aceptación: todas las
+// filas con "ok" = TRUE.
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// INT-01. Segmentadores y propagación por las relaciones (pagos y cabecera no se atribuyen
+// por categoría ni por vendedor)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR TrendLabel = "Trend window (Jan 2017 – Aug 2018)"
+VAR SellerId = "001cca7ae9ae17fb1caed9dfb1094831"
+VAR CategoryName = "health_beauty"
+VAR Checks =
+    UNION (
+        ROW ( "check", "Analysis Period = trend window: delivered orders (VAL-02)", "expected", 96211,
+              "actual", CALCULATE ( [Delivered Orders], dim_date[analysis_period] = TrendLabel ), "tolerance", 0 ),
+        ROW ( "check", "Trend visual filter keeps 20 months", "expected", 20,
+              "actual", COUNTROWS ( CALCULATETABLE ( VALUES ( dim_date[year_month] ), dim_date[is_in_trend_period] = 1 ) ), "tolerance", 0 ),
+        ROW ( "check", "Trend window starts in 2017-01 (1 = yes)", "expected", 1,
+              "actual", IF ( CALCULATE ( MIN ( dim_date[year_month] ), dim_date[is_in_trend_period] = 1 ) = "2017-01", 1, 0 ), "tolerance", 0 ),
+        ROW ( "check", "Trend window ends in 2018-08 (1 = yes)", "expected", 1,
+              "actual", IF ( CALCULATE ( MAX ( dim_date[year_month] ), dim_date[is_in_trend_period] = 1 ) = "2018-08", 1, 0 ), "tolerance", 0 ),
+        ROW ( "check", "Year-Month = 2017-11: orders equal mart_monthly_kpis",
+              "expected", LOOKUPVALUE ( mart_monthly_kpis[orders], mart_monthly_kpis[year_month], "2017-11" ),
+              "actual", CALCULATE ( [Total Orders], dim_date[year_month] = "2017-11" ), "tolerance", 0 ),
+        ROW ( "check", "Customer State = SP filters payments through R4",
+              "expected", SUMX ( FILTER ( fact_payments, RELATED ( fact_orders[customer_state] ) = "SP" ), fact_payments[payment_value] ),
+              "actual", CALCULATE ( [Payment Value], fact_orders[customer_state] = "SP" ), "tolerance", 0.005 ),
+        ROW ( "check", "Customer State = SP filters latest reviews through R5",
+              "expected", COUNTROWS ( FILTER ( fact_reviews, fact_reviews[is_latest_review] = 1 && RELATED ( fact_orders[customer_state] ) = "SP" ) ),
+              "actual", CALCULATE ( [Reviews (Latest)], fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "Category filters items: product revenue equals mart_category_performance",
+              "expected", LOOKUPVALUE ( mart_category_performance[product_revenue], mart_category_performance[category_label], CategoryName ),
+              "actual", CALCULATE ( [Product Revenue], dim_product[category_label] = CategoryName ), "tolerance", 0.005 ),
+        ROW ( "check", "Category does not filter order headers (Total Orders unchanged)", "expected", [Total Orders],
+              "actual", CALCULATE ( [Total Orders], dim_product[category_label] = CategoryName ), "tolerance", 0 ),
+        ROW ( "check", "Category does not filter payments (Payment Value unchanged)", "expected", [Payment Value],
+              "actual", CALCULATE ( [Payment Value], dim_product[category_label] = CategoryName ), "tolerance", 0.005 ),
+        ROW ( "check", "Category does not filter order-level punctuality (Delay Rate unchanged)", "expected", [Delay Rate],
+              "actual", CALCULATE ( [Delay Rate], dim_product[category_label] = CategoryName ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Seller filters seller revenue: equals mart_seller_performance",
+              "expected", LOOKUPVALUE ( mart_seller_performance[product_revenue], mart_seller_performance[seller_id], SellerId ),
+              "actual", CALCULATE ( [Product Revenue], dim_seller[seller_id] = SellerId ), "tolerance", 0.005 ),
+        ROW ( "check", "Seller filters seller punctuality base: equals mart_seller_performance",
+              "expected", LOOKUPVALUE ( mart_seller_performance[single_seller_orders_g_prime], mart_seller_performance[seller_id], SellerId ),
+              "actual", CALCULATE ( [Seller Deliveries (G', Single Seller)], dim_seller[seller_id] = SellerId ), "tolerance", 0 ),
+        ROW ( "check", "Seller does not filter order headers (Total Orders unchanged)", "expected", [Total Orders],
+              "actual", CALCULATE ( [Total Orders], dim_seller[seller_id] = SellerId ), "tolerance", 0 ),
+        ROW ( "check", "Seller does not filter payments (Payment Value unchanged)", "expected", [Payment Value],
+              "actual", CALCULATE ( [Payment Value], dim_seller[seller_id] = SellerId ), "tolerance", 0.005 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )
+
+// -----------------------------------------------------------------------------
+// INT-02. Filtros de visual y ALLSELECTED (emulación de las consultas de los visuales)
+// Un filtro de visual (Top N o filtro de medida) forma parte de ALLSELECTED, y Power BI calcula un
+// Top N antes que un filtro de medida del mismo visual. Por eso el Pareto Top 20 usa la cuota
+// acumulada "(All Categories)", el Top 15 de vendedores se ordena por la tasa de los vendedores
+// elegibles y la tabla muestra el ranking histórico de ingresos en lugar de Seller Revenue Rank.
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Top20Categories =
+    TOPN ( 20, SUMMARIZECOLUMNS ( dim_product[category_label], "r", [Product Revenue] ), [r], DESC )
+VAR ParetoVisual =
+    SUMMARIZECOLUMNS ( dim_product[category_label], Top20Categories,
+        "cum", [Category Cumulative Revenue Share (All Categories)], "rank", [Category Revenue Rank] )
+VAR Category20Mart =
+    MAXX ( FILTER ( mart_category_performance, mart_category_performance[revenue_rank] = 20 ),
+           mart_category_performance[cumulative_revenue_share_pct] ) / 100
+VAR ParetoMismatches =
+    COUNTROWS ( FILTER ( ParetoVisual,
+        ABS ( [cum] - LOOKUPVALUE ( mart_category_performance[cumulative_revenue_share_pct],
+                                    mart_category_performance[category_label], dim_product[category_label] ) / 100 ) > 0.0000001 ) )
+VAR Top10States =
+    TOPN ( 10, SUMMARIZECOLUMNS ( fact_orders[customer_state], "c", [Unique Customers] ), [c], DESC )
+VAR StatesInVisual = SUMMARIZECOLUMNS ( fact_orders[customer_state], Top10States, "c", [Unique Customers] )
+VAR Threshold =
+    FILTER ( KEEPFILTERS ( SUMMARIZECOLUMNS ( dim_seller[seller_id], "t", [Seller Meets Punctuality Threshold] ) ), [t] = 1 )
+VAR Top15Filter =
+    TOPN ( 15, SUMMARIZECOLUMNS ( dim_seller[seller_id], "e", [Seller Delay Rate (Eligible Sellers)] ), [e], DESC )
+VAR SellerVisual =
+    SUMMARIZECOLUMNS ( dim_seller[seller_id], Threshold, Top15Filter, "delay", [Seller Delay Rate],
+        "orders", [Seller Deliveries (G', Single Seller)] )
+VAR EligibleReference =
+    FILTER ( ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "orders", [Seller Deliveries (G', Single Seller)],
+                          "delay", [Seller Delay Rate] ), [orders] >= 50 )
+VAR Top15Reference = TOPN ( 15, EligibleReference, [delay], DESC )
+VAR RankCheck =
+    ADDCOLUMNS ( mart_seller_performance, "@pbi",
+        CALCULATE ( [Historical Seller Revenue Rank], TREATAS ( { mart_seller_performance[seller_id] }, dim_seller[seller_id] ) ) )
+VAR Checks =
+    UNION (
+        ROW ( "check", "Pareto Top 20: the visual keeps 20 categories", "expected", 20,
+              "actual", COUNTROWS ( ParetoVisual ), "tolerance", 0 ),
+        ROW ( "check", "Pareto Top 20: cumulative share at category rank 20 equals mart (all 74 categories)", "expected", Category20Mart,
+              "actual", MAXX ( FILTER ( ParetoVisual, [rank] = 20 ), [cum] ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Pareto Top 20: categories whose cumulative share differs from mart", "expected", 0,
+              "actual", ParetoMismatches + 0, "tolerance", 0 ),
+        ROW ( "check", "Customers by State: Top 10 filter keeps 10 states", "expected", 10,
+              "actual", COUNTROWS ( StatesInVisual ), "tolerance", 0 ),
+        ROW ( "check", "Customers by State: Top 10 filter does not change SP customers", "expected",
+              CALCULATE ( [Unique Customers], fact_orders[customer_state] = "SP" ),
+              "actual", MAXX ( FILTER ( StatesInVisual, fact_orders[customer_state] = "SP" ), [c] ), "tolerance", 0 ),
+        ROW ( "check", "Seller Top 15: the visual keeps 15 sellers", "expected", 15,
+              "actual", COUNTROWS ( SellerVisual ), "tolerance", 0 ),
+        ROW ( "check", "Seller Top 15: sellers below 50 single-seller G′ orders", "expected", 0,
+              "actual", COUNTROWS ( FILTER ( SellerVisual, [orders] < 50 ) ) + 0, "tolerance", 0 ),
+        ROW ( "check", "Seller Top 15: sellers not in the reference top 15 of eligible sellers", "expected", 0,
+              "actual", COUNTROWS ( EXCEPT ( SELECTCOLUMNS ( SellerVisual, "id", dim_seller[seller_id] ),
+                                            SELECTCOLUMNS ( Top15Reference, "id", dim_seller[seller_id] ) ) ) + 0, "tolerance", 0 ),
+        ROW ( "check", "Historical Seller Revenue Rank: sellers ranked (mart_seller_performance)", "expected", 2970,
+              "actual", COUNTROWS ( FILTER ( RankCheck, NOT ISBLANK ( [@pbi] ) ) ), "tolerance", 0 ),
+        ROW ( "check", "Historical Seller Revenue Rank: sellers whose rank differs from mart revenue_rank", "expected", 0,
+              "actual", COUNTROWS ( FILTER ( RankCheck, [@pbi] <> mart_seller_performance[revenue_rank] ) ) + 0, "tolerance", 0 ),
+        ROW ( "check", "Historical Seller Revenue Rank ignores slicers (rank of the top seller in SP, trend window)", "expected", 1,
+              "actual", CALCULATE ( [Historical Seller Revenue Rank],
+                                    TREATAS ( { MAXX ( FILTER ( mart_seller_performance, mart_seller_performance[revenue_rank] = 1 ),
+                                                       mart_seller_performance[seller_id] ) }, dim_seller[seller_id] ),
+                                    dim_date[is_in_trend_period] = 1, fact_orders[customer_state] = "SP" ), "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )
+// -----------------------------------------------------------------------------
+// INT-03. Visuales de periodo completo y KPI históricos: no cambian con los segmentadores
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR TrendLabel = "Trend window (Jan 2017 – Aug 2018)"
+VAR Checks =
+    UNION (
+        ROW ( "check", "Cohort mart (cohort customers) ignores period, state and category", "expected", SUM ( mart_cohort_retention[cohort_size] ),
+              "actual", CALCULATE ( SUM ( mart_cohort_retention[cohort_size] ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP", dim_product[category_label] = "health_beauty" ), "tolerance", 0 ),
+        ROW ( "check", "Route mart (delivered orders) ignores period and state", "expected", SUM ( mart_route_logistics[delivered_orders] ),
+              "actual", CALCULATE ( SUM ( mart_route_logistics[delivered_orders] ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "Population mart ignores period and state", "expected", SUM ( mart_logistics_populations[delivered_orders] ),
+              "actual", CALCULATE ( SUM ( mart_logistics_populations[delivered_orders] ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "Seller mart (Pareto curve) ignores period, state and category", "expected", COUNTROWS ( mart_seller_performance ),
+              "actual", CALCULATE ( COUNTROWS ( mart_seller_performance ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP", dim_product[category_label] = "health_beauty" ), "tolerance", 0 ),
+        ROW ( "check", "Historical Repeat Customer Rate ignores slicers", "expected", DIVIDE ( 2801, 93358 ),
+              "actual", CALCULATE ( [Historical Repeat Customer Rate], dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP" ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Historical Same-Day Repeat Share ignores slicers", "expected", DIVIDE ( 829, 2801 ),
+              "actual", CALCULATE ( [Historical Same-Day Repeat Share], dim_date[year_month] = "2018-01" ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Jan–Aug comparison ignores date slicers (GSV YoY Growth)", "expected", 1.43358260,
+              "actual", CALCULATE ( [GSV YoY Growth Jan-Aug], dim_date[year_month] = "2017-03" ), "tolerance", 0.0000001 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )

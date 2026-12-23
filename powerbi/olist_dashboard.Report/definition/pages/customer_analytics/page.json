@@ -1,0 +1,156 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.0.0/schema.json",
+  "name": "customer_analytics",
+  "displayName": "Customer Analytics",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "objects": {
+    "background": [
+      {
+        "properties": {
+          "color": {
+            "solid": {
+              "color": {
+                "expr": {
+                  "Literal": {
+                    "Value": "'#F4F6F9'"
+                  }
+                }
+              }
+            }
+          },
+          "transparency": {
+            "expr": {
+              "Literal": {
+                "Value": "0D"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "visualInteractions": [
+    {
+      "source": "p3_slicer_period",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_slicer_month",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_slicer_state",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_customers",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_new",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_repeat",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_hist_repeat",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_same_day",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_gsv_customer",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_new_returning",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_cohort_matrix",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_customers_state",
+      "target": "p3_retention_curve",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_slicer_period",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_slicer_month",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_slicer_state",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_customers",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_new",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_repeat",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_hist_repeat",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_same_day",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_kpi_gsv_customer",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_new_returning",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_retention_curve",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    },
+    {
+      "source": "p3_customers_state",
+      "target": "p3_cohort_matrix",
+      "type": "NoFilter"
+    }
+  ]
+}

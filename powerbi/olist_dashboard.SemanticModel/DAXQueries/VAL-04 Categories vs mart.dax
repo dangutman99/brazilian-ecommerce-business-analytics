@@ -1,0 +1,34 @@
+// -----------------------------------------------------------------------------
+// VAL-04. Categorías frente a mart_category_performance (74 categorías)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Categories =
+    SUMMARIZECOLUMNS (
+        dim_product[category_label],
+        "items_pbi", [Items Sold],
+        "orders_pbi", [Delivered Orders (Item Context)],
+        "revenue_pbi", [Product Revenue],
+        "rank_pbi", [Category Revenue Rank],
+        "share_pbi", [Category Revenue Share],
+        "cumulative_pbi", [Category Cumulative Revenue Share]
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        Categories,
+        "items_ok", [items_pbi] = LOOKUPVALUE ( mart_category_performance[items_sold], mart_category_performance[category_label], dim_product[category_label] ),
+        "orders_ok", [orders_pbi] = LOOKUPVALUE ( mart_category_performance[orders], mart_category_performance[category_label], dim_product[category_label] ),
+        "revenue_ok", ABS ( [revenue_pbi] - LOOKUPVALUE ( mart_category_performance[product_revenue], mart_category_performance[category_label], dim_product[category_label] ) ) <= 0.005,
+        "rank_ok", [rank_pbi] = LOOKUPVALUE ( mart_category_performance[revenue_rank], mart_category_performance[category_label], dim_product[category_label] ),
+        "share_ok", ABS ( [share_pbi] * 100 - LOOKUPVALUE ( mart_category_performance[product_revenue_share_pct], mart_category_performance[category_label], dim_product[category_label] ) ) <= 0.000001,
+        "cumulative_ok", ABS ( [cumulative_pbi] * 100 - LOOKUPVALUE ( mart_category_performance[cumulative_revenue_share_pct], mart_category_performance[category_label], dim_product[category_label] ) ) <= 0.000001
+    )
+VAR Result =
+    ROW (
+        "categories_pbi", COUNTROWS ( FILTER ( Compared, NOT ISBLANK ( [revenue_pbi] ) ) ),
+        "categories_mart", COUNTROWS ( mart_category_performance ),
+        "categories_with_mismatches",
+            COUNTROWS ( FILTER ( Compared, NOT ( [items_ok] && [orders_ok] && [revenue_ok] && [rank_ok] && [share_ok] && [cumulative_ok] ) ) ) + 0
+    )
+RETURN
+    // Esperado: 74 / 74 / 0
+    ADDCOLUMNS ( Result, "ok", [categories_pbi] = 74 && [categories_mart] = 74 && [categories_with_mismatches] = 0 )

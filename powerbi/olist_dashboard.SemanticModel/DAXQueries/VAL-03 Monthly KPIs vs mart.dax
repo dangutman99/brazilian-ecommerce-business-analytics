@@ -1,0 +1,67 @@
+// -----------------------------------------------------------------------------
+// VAL-03. Evolución mensual frente a mart_monthly_kpis (20 meses del periodo de tendencias)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Monthly =
+    SUMMARIZECOLUMNS (
+        dim_date[year_month],
+        TREATAS ( { 1 }, dim_date[is_in_trend_period] ),
+        "orders_pbi", [Total Orders],
+        "delivered_pbi", [Delivered Orders],
+        "gsv_pbi", [Gross Sales Value],
+        "mom_pbi", [GSV MoM Growth],
+        "ma3_pbi", [GSV 3M Moving Average],
+        "cumulative_pbi", [GSV Cumulative (Trend Window)],
+        "late_pbi", [Late Deliveries (G')],
+        "deliveries_pbi", [Deliveries (G')],
+        "ci_low_pbi", [Delay Rate CI Low],
+        "ci_high_pbi", [Delay Rate CI High],
+        "median_e_pbi", [Median Delivery Time (E)],
+        "reviews_pbi", [Reviews (Latest)],
+        "score_pbi", [Avg Review Score],
+        "active_pbi", [Active Customers (Monthly Sum)],
+        "new_pbi", [New Customers]
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        Monthly,
+        "orders_ok", [orders_pbi] = LOOKUPVALUE ( mart_monthly_kpis[orders], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "delivered_ok", [delivered_pbi] = LOOKUPVALUE ( mart_monthly_kpis[delivered_orders], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "gsv_ok", ABS ( [gsv_pbi] - LOOKUPVALUE ( mart_monthly_kpis[gross_sales_value], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.005,
+        "mom_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_monthly_kpis[gross_sales_mom_pct], mart_monthly_kpis[year_month], dim_date[year_month] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [mom_pbi] ), ABS ( [mom_pbi] * 100 - MartValue ) <= 0.000001 ),
+        "ma3_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_monthly_kpis[gross_sales_3m_moving_avg], mart_monthly_kpis[year_month], dim_date[year_month] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [ma3_pbi] ), ABS ( [ma3_pbi] - MartValue ) <= 0.005 ),
+        "cumulative_ok", ABS ( [cumulative_pbi] - LOOKUPVALUE ( mart_monthly_kpis[cumulative_gross_sales_value], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.005,
+        "punctuality_ok",
+            [late_pbi] = LOOKUPVALUE ( mart_monthly_kpis[late_orders_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] )
+                && [deliveries_pbi] = LOOKUPVALUE ( mart_monthly_kpis[delivered_orders_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "ci_ok",
+            ABS ( [ci_low_pbi] * 100 - LOOKUPVALUE ( mart_monthly_kpis[ci95_low_pct_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.000001
+                && ABS ( [ci_high_pbi] * 100 - LOOKUPVALUE ( mart_monthly_kpis[ci95_high_pct_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.000001,
+        "median_e_ok", [median_e_pbi] = LOOKUPVALUE ( mart_monthly_kpis[median_delivery_days_e], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "reviews_ok",
+            [reviews_pbi] = LOOKUPVALUE ( mart_monthly_kpis[reviews], mart_monthly_kpis[year_month], dim_date[year_month] )
+                && ABS ( [score_pbi] - LOOKUPVALUE ( mart_monthly_kpis[mean_review_score], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.000001,
+        "customers_ok",
+            [active_pbi] = LOOKUPVALUE ( mart_monthly_kpis[active_customers], mart_monthly_kpis[year_month], dim_date[year_month] )
+                && [new_pbi] = LOOKUPVALUE ( mart_monthly_kpis[new_customers], mart_monthly_kpis[year_month], dim_date[year_month] )
+    )
+VAR Result =
+    ROW (
+        "months_pbi", COUNTROWS ( Compared ),
+        "months_mart", COUNTROWS ( mart_monthly_kpis ),
+        "months_with_mismatches",
+            COUNTROWS (
+                FILTER (
+                    Compared,
+                    NOT ( [orders_ok] && [delivered_ok] && [gsv_ok] && [mom_ok] && [ma3_ok] && [cumulative_ok]
+                          && [punctuality_ok] && [ci_ok] && [median_e_ok] && [reviews_ok] && [customers_ok] )
+                )
+            ) + 0
+    )
+RETURN
+    // Esperado: 20 / 20 / 0
+    ADDCOLUMNS ( Result, "ok", [months_pbi] = 20 && [months_mart] = 20 && [months_with_mismatches] = 0 )

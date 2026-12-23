@@ -1,0 +1,438 @@
+// =============================================================================
+// powerbi/dax/validation_queries.dax
+// Consultas de validación del modelo de Power BI (Fase 6).
+//
+// Fuente de las 11 validaciones VAL-01 a VAL-11. powerbi/tools/build_pbip.py divide este
+// archivo en una consulta por validación (olist_dashboard.SemanticModel/DAXQueries/, visibles
+// como pestañas de DAX query view) y powerbi/tools/open_dashboard.ps1 las ejecuta contra el
+// modelo actualizado. No hace falta copiar ni pegar nada.
+//
+// Regla de aceptación: cada consulta devuelve al menos una fila y TODAS sus filas tienen la
+// columna "ok" = TRUE. Las consultas se ejecutan sin filtros de informe, así que los totales
+// son históricos salvo que la propia consulta filtre el periodo de tendencias.
+//
+// Referencias: cifras validadas en las fases 4 y 5 (reports/sql_analysis_report.md) y
+// los marts ocultos de validación (mart_monthly_kpis, mart_category_performance,
+// mart_seller_performance, mart_satisfaction_by_delivery). Los porcentajes de los marts
+// están en escala 0-100; las medidas devuelven fracciones (0-1).
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// VAL-01. Totales históricos: KPI comerciales, clientes, logística, pagos y satisfacción
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Checks =
+    UNION (
+        ROW ( "area", "Commercial", "check", "Delivered Orders", "expected", 96478, "actual", [Delivered Orders], "tolerance", 0 ),
+        ROW ( "area", "Commercial", "check", "Total Orders", "expected", 99441, "actual", [Total Orders], "tolerance", 0 ),
+        ROW ( "area", "Commercial", "check", "Items Sold", "expected", 110197, "actual", [Items Sold], "tolerance", 0 ),
+        ROW ( "area", "Commercial", "check", "Product Revenue", "expected", 13221498.11, "actual", [Product Revenue], "tolerance", 0.005 ),
+        ROW ( "area", "Commercial", "check", "Freight Revenue", "expected", 2198275.64, "actual", [Freight Revenue], "tolerance", 0.005 ),
+        ROW ( "area", "Commercial", "check", "Gross Sales Value", "expected", 15419773.75, "actual", [Gross Sales Value], "tolerance", 0.005 ),
+        ROW ( "area", "Commercial", "check", "Product AOV", "expected", 137.041586, "actual", [Product AOV], "tolerance", 0.000001 ),
+        ROW ( "area", "Commercial", "check", "Total AOV", "expected", 159.826839, "actual", [Total AOV], "tolerance", 0.000001 ),
+        ROW ( "area", "Trends", "check", "GSV YoY Growth Jan-Aug", "expected", 1.43358260, "actual", [GSV YoY Growth Jan-Aug], "tolerance", 0.0000001 ),
+        ROW ( "area", "Trends", "check", "Orders YoY Growth Jan-Aug", "expected", 1.35070533, "actual", [Orders YoY Growth Jan-Aug], "tolerance", 0.0000001 ),
+        ROW ( "area", "Trends", "check", "Delivered Orders YoY Growth Jan-Aug", "expected", 1.39944540, "actual", [Delivered Orders YoY Growth Jan-Aug], "tolerance", 0.0000001 ),
+        ROW ( "area", "Customers", "check", "Unique Customers", "expected", 93358, "actual", [Unique Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Repeat Customers", "expected", 2801, "actual", [Historical Repeat Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Repeat Customer Rate", "expected", DIVIDE ( 2801, 93358 ), "actual", [Historical Repeat Customer Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Customers", "check", "Repeat Customer Rate (Selected Period), sin filtros", "expected", DIVIDE ( 2801, 93358 ), "actual", [Repeat Customer Rate (Selected Period)], "tolerance", 0.0000001 ),
+        ROW ( "area", "Customers", "check", "Historical Same-Day Repeat Customers", "expected", 829, "actual", [Historical Same-Day Repeat Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Other-Day Repeat Customers", "expected", 1972, "actual", [Historical Other-Day Repeat Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Median Days to Second Purchase", "expected", 29, "actual", [Historical Median Days to Second Purchase], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Deliveries (G')", "expected", 96386, "actual", [Deliveries (G')], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Late Deliveries (G')", "expected", 6533, "actual", [Late Deliveries (G')], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate", "expected", DIVIDE ( 6533, 96386 ), "actual", [Delay Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate CI Low", "expected", 0.06620979, "actual", [Delay Rate CI Low], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate CI High", "expected", 0.06938377, "actual", [Delay Rate CI High], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "On-Time Delivery Rate", "expected", 1 - DIVIDE ( 6533, 96386 ), "actual", [On-Time Delivery Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Logistics", "check", "On-Time Delivery Rate CI Low", "expected", 0.93061623, "actual", [On-Time Delivery Rate CI Low], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "On-Time Delivery Rate CI High", "expected", 0.93379021, "actual", [On-Time Delivery Rate CI High], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate (G Sensitivity)", "expected", DIVIDE ( 6509, 95082 ), "actual", [Delay Rate (G Sensitivity)], "tolerance", 0.0000001 ),
+        ROW ( "area", "Logistics", "check", "Orders (E)", "expected", 94786, "actual", [Orders (E)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Median Delivery Time (E)", "expected", 10, "actual", [Median Delivery Time (E)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Avg Delivery Time (E)", "expected", 12.323022, "actual", [Avg Delivery Time (E)], "tolerance", 0.000001 ),
+        ROW ( "area", "Logistics", "check", "Median Estimated Delivery Time (E)", "expected", 24, "actual", [Median Estimated Delivery Time (E)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Delivered Orders (Single Seller)", "expected", 95203, "actual", [Delivered Orders (Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Deliveries (G', Single Seller)", "expected", 95132, "actual", [Deliveries (G', Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Late Deliveries (G', Single Seller)", "expected", 6520, "actual", [Late Deliveries (G', Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Deliveries without Distance (G', Single Seller)", "expected", 471, "actual", [Deliveries without Distance (G', Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Payment Records", "expected", 103886, "actual", [Payment Records], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Payment Value", "expected", 16008872.12, "actual", [Payment Value], "tolerance", 0.005 ),
+        ROW ( "area", "Payments", "check", "Orders with Payments", "expected", 99440, "actual", [Orders with Payments], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Card Payments (Valid Installments)", "expected", 76793, "actual", [Card Payments (Valid Installments)], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Installment Payments", "expected", 51338, "actual", [Installment Payments], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Installment Rate", "expected", DIVIDE ( 51338, 76793 ), "actual", [Installment Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Payments", "check", "Avg Installments", "expected", 3.507247, "actual", [Avg Installments], "tolerance", 0.000001 ),
+        ROW ( "area", "Satisfaction", "check", "Reviews (Latest)", "expected", 98673, "actual", [Reviews (Latest)], "tolerance", 0 ),
+        ROW ( "area", "Satisfaction", "check", "Avg Review Score", "expected", 4.086265, "actual", [Avg Review Score], "tolerance", 0.000001 ),
+        ROW ( "area", "Satisfaction", "check", "Median Review Score", "expected", 5, "actual", [Median Review Score], "tolerance", 0 ),
+        ROW ( "area", "Satisfaction", "check", "1-Star Review Share", "expected", 0.11518855, "actual", [1-Star Review Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Satisfaction", "check", "5-Star Review Share", "expected", 0.57767576, "actual", [5-Star Review Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Sellers", "check", "Sellers with Sales", "expected", 2970, "actual", [Sellers with Sales], "tolerance", 0 ),
+        ROW ( "area", "Sellers", "check", "Top 10% Sellers Revenue Share", "expected", 0.67110976, "actual", [Top 10% Sellers Revenue Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Sellers", "check", "Top 20% Sellers Revenue Share", "expected", 0.82287647, "actual", [Top 20% Sellers Revenue Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Sellers", "check", "Sellers to Reach 80% Revenue", "expected", 533, "actual", [Sellers to Reach 80% Revenue], "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )
+ORDER BY [area], [check]
+
+// -----------------------------------------------------------------------------
+// VAL-02. Periodo de tendencias (D1: 2017-01 a 2018-08)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Checks =
+    UNION (
+        ROW ( "check", "Delivered Orders", "expected", 96211, "actual", CALCULATE ( [Delivered Orders], dim_date[is_in_trend_period] = 1 ), "tolerance", 0 ),
+        ROW ( "check", "Product Revenue", "expected", 13181027.13, "actual", CALCULATE ( [Product Revenue], dim_date[is_in_trend_period] = 1 ), "tolerance", 0.005 ),
+        ROW ( "check", "Freight Revenue", "expected", 2192092.88, "actual", CALCULATE ( [Freight Revenue], dim_date[is_in_trend_period] = 1 ), "tolerance", 0.005 ),
+        ROW ( "check", "Gross Sales Value", "expected", 15373120.01, "actual", CALCULATE ( [Gross Sales Value], dim_date[is_in_trend_period] = 1 ), "tolerance", 0.005 ),
+        ROW ( "check", "Deliveries (G')", "expected", 96123, "actual", CALCULATE ( [Deliveries (G')], dim_date[is_in_trend_period] = 1 ), "tolerance", 0 ),
+        ROW ( "check", "Selected Period Label", "expected", 1, "actual", IF ( CALCULATE ( [Selected Period Label], dim_date[is_in_trend_period] = 1 ) = "Jan 2017 – Aug 2018", 1, 0 ), "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )
+
+// -----------------------------------------------------------------------------
+// VAL-03. Evolución mensual frente a mart_monthly_kpis (20 meses del periodo de tendencias)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Monthly =
+    SUMMARIZECOLUMNS (
+        dim_date[year_month],
+        TREATAS ( { 1 }, dim_date[is_in_trend_period] ),
+        "orders_pbi", [Total Orders],
+        "delivered_pbi", [Delivered Orders],
+        "gsv_pbi", [Gross Sales Value],
+        "mom_pbi", [GSV MoM Growth],
+        "ma3_pbi", [GSV 3M Moving Average],
+        "cumulative_pbi", [GSV Cumulative (Trend Window)],
+        "late_pbi", [Late Deliveries (G')],
+        "deliveries_pbi", [Deliveries (G')],
+        "ci_low_pbi", [Delay Rate CI Low],
+        "ci_high_pbi", [Delay Rate CI High],
+        "median_e_pbi", [Median Delivery Time (E)],
+        "reviews_pbi", [Reviews (Latest)],
+        "score_pbi", [Avg Review Score],
+        "active_pbi", [Active Customers (Monthly Sum)],
+        "new_pbi", [New Customers]
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        Monthly,
+        "orders_ok", [orders_pbi] = LOOKUPVALUE ( mart_monthly_kpis[orders], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "delivered_ok", [delivered_pbi] = LOOKUPVALUE ( mart_monthly_kpis[delivered_orders], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "gsv_ok", ABS ( [gsv_pbi] - LOOKUPVALUE ( mart_monthly_kpis[gross_sales_value], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.005,
+        "mom_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_monthly_kpis[gross_sales_mom_pct], mart_monthly_kpis[year_month], dim_date[year_month] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [mom_pbi] ), ABS ( [mom_pbi] * 100 - MartValue ) <= 0.000001 ),
+        "ma3_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_monthly_kpis[gross_sales_3m_moving_avg], mart_monthly_kpis[year_month], dim_date[year_month] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [ma3_pbi] ), ABS ( [ma3_pbi] - MartValue ) <= 0.005 ),
+        "cumulative_ok", ABS ( [cumulative_pbi] - LOOKUPVALUE ( mart_monthly_kpis[cumulative_gross_sales_value], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.005,
+        "punctuality_ok",
+            [late_pbi] = LOOKUPVALUE ( mart_monthly_kpis[late_orders_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] )
+                && [deliveries_pbi] = LOOKUPVALUE ( mart_monthly_kpis[delivered_orders_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "ci_ok",
+            ABS ( [ci_low_pbi] * 100 - LOOKUPVALUE ( mart_monthly_kpis[ci95_low_pct_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.000001
+                && ABS ( [ci_high_pbi] * 100 - LOOKUPVALUE ( mart_monthly_kpis[ci95_high_pct_g_prime], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.000001,
+        "median_e_ok", [median_e_pbi] = LOOKUPVALUE ( mart_monthly_kpis[median_delivery_days_e], mart_monthly_kpis[year_month], dim_date[year_month] ),
+        "reviews_ok",
+            [reviews_pbi] = LOOKUPVALUE ( mart_monthly_kpis[reviews], mart_monthly_kpis[year_month], dim_date[year_month] )
+                && ABS ( [score_pbi] - LOOKUPVALUE ( mart_monthly_kpis[mean_review_score], mart_monthly_kpis[year_month], dim_date[year_month] ) ) <= 0.000001,
+        "customers_ok",
+            [active_pbi] = LOOKUPVALUE ( mart_monthly_kpis[active_customers], mart_monthly_kpis[year_month], dim_date[year_month] )
+                && [new_pbi] = LOOKUPVALUE ( mart_monthly_kpis[new_customers], mart_monthly_kpis[year_month], dim_date[year_month] )
+    )
+VAR Result =
+    ROW (
+        "months_pbi", COUNTROWS ( Compared ),
+        "months_mart", COUNTROWS ( mart_monthly_kpis ),
+        "months_with_mismatches",
+            COUNTROWS (
+                FILTER (
+                    Compared,
+                    NOT ( [orders_ok] && [delivered_ok] && [gsv_ok] && [mom_ok] && [ma3_ok] && [cumulative_ok]
+                          && [punctuality_ok] && [ci_ok] && [median_e_ok] && [reviews_ok] && [customers_ok] )
+                )
+            ) + 0
+    )
+RETURN
+    // Esperado: 20 / 20 / 0
+    ADDCOLUMNS ( Result, "ok", [months_pbi] = 20 && [months_mart] = 20 && [months_with_mismatches] = 0 )
+
+// -----------------------------------------------------------------------------
+// VAL-04. Categorías frente a mart_category_performance (74 categorías)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Categories =
+    SUMMARIZECOLUMNS (
+        dim_product[category_label],
+        "items_pbi", [Items Sold],
+        "orders_pbi", [Delivered Orders (Item Context)],
+        "revenue_pbi", [Product Revenue],
+        "rank_pbi", [Category Revenue Rank],
+        "share_pbi", [Category Revenue Share],
+        "cumulative_pbi", [Category Cumulative Revenue Share]
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        Categories,
+        "items_ok", [items_pbi] = LOOKUPVALUE ( mart_category_performance[items_sold], mart_category_performance[category_label], dim_product[category_label] ),
+        "orders_ok", [orders_pbi] = LOOKUPVALUE ( mart_category_performance[orders], mart_category_performance[category_label], dim_product[category_label] ),
+        "revenue_ok", ABS ( [revenue_pbi] - LOOKUPVALUE ( mart_category_performance[product_revenue], mart_category_performance[category_label], dim_product[category_label] ) ) <= 0.005,
+        "rank_ok", [rank_pbi] = LOOKUPVALUE ( mart_category_performance[revenue_rank], mart_category_performance[category_label], dim_product[category_label] ),
+        "share_ok", ABS ( [share_pbi] * 100 - LOOKUPVALUE ( mart_category_performance[product_revenue_share_pct], mart_category_performance[category_label], dim_product[category_label] ) ) <= 0.000001,
+        "cumulative_ok", ABS ( [cumulative_pbi] * 100 - LOOKUPVALUE ( mart_category_performance[cumulative_revenue_share_pct], mart_category_performance[category_label], dim_product[category_label] ) ) <= 0.000001
+    )
+VAR Result =
+    ROW (
+        "categories_pbi", COUNTROWS ( FILTER ( Compared, NOT ISBLANK ( [revenue_pbi] ) ) ),
+        "categories_mart", COUNTROWS ( mart_category_performance ),
+        "categories_with_mismatches",
+            COUNTROWS ( FILTER ( Compared, NOT ( [items_ok] && [orders_ok] && [revenue_ok] && [rank_ok] && [share_ok] && [cumulative_ok] ) ) ) + 0
+    )
+RETURN
+    // Esperado: 74 / 74 / 0
+    ADDCOLUMNS ( Result, "ok", [categories_pbi] = 74 && [categories_mart] = 74 && [categories_with_mismatches] = 0 )
+
+// -----------------------------------------------------------------------------
+// VAL-05. Vendedores frente a mart_seller_performance (2.970 vendedores con ventas)
+// Ventas: todos los artículos entregados. Puntualidad, plazo y satisfacción: solo pedidos
+// con un único vendedor. Puede tardar unos segundos (rankings sobre 3.095 vendedores).
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Sellers =
+    FILTER (
+        SUMMARIZECOLUMNS (
+            dim_seller[seller_id],
+            "revenue_pbi", [Product Revenue],
+            "rank_pbi", [Seller Revenue Rank],
+            "deliveries_pbi", [Seller Deliveries (G', Single Seller)],
+            "late_pbi", [Seller Late Deliveries (G', Single Seller)],
+            "reviews_pbi", [Seller Reviews (Single Seller)],
+            "score_pbi", [Seller Avg Review Score],
+            "median_e_pbi", [Seller Median Delivery Days (E)]
+        ),
+        NOT ISBLANK ( [revenue_pbi] )
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        Sellers,
+        "revenue_ok", ABS ( [revenue_pbi] - LOOKUPVALUE ( mart_seller_performance[product_revenue], mart_seller_performance[seller_id], dim_seller[seller_id] ) ) <= 0.005,
+        "rank_ok", [rank_pbi] = LOOKUPVALUE ( mart_seller_performance[revenue_rank], mart_seller_performance[seller_id], dim_seller[seller_id] ),
+        "punctuality_ok",
+            COALESCE ( [deliveries_pbi], 0 ) = LOOKUPVALUE ( mart_seller_performance[single_seller_orders_g_prime], mart_seller_performance[seller_id], dim_seller[seller_id] )
+                && COALESCE ( [late_pbi], 0 ) = LOOKUPVALUE ( mart_seller_performance[late_orders_g_prime], mart_seller_performance[seller_id], dim_seller[seller_id] ),
+        "reviews_ok",
+            COALESCE ( [reviews_pbi], 0 ) = LOOKUPVALUE ( mart_seller_performance[single_seller_reviews], mart_seller_performance[seller_id], dim_seller[seller_id] ),
+        "score_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_seller_performance[mean_review_score], mart_seller_performance[seller_id], dim_seller[seller_id] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [score_pbi] ), ABS ( [score_pbi] - MartValue ) <= 0.000001 ),
+        "median_e_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_seller_performance[median_delivery_days_e], mart_seller_performance[seller_id], dim_seller[seller_id] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [median_e_pbi] ), [median_e_pbi] = MartValue )
+    )
+VAR Result =
+    ROW (
+        "sellers_pbi", COUNTROWS ( Compared ),
+        "sellers_mart", COUNTROWS ( mart_seller_performance ),
+        "sellers_with_mismatches",
+            COUNTROWS ( FILTER ( Compared, NOT ( [revenue_ok] && [rank_ok] && [punctuality_ok] && [reviews_ok] && [score_ok] && [median_e_ok] ) ) ) + 0,
+        "sellers_meeting_punctuality_threshold", COUNTROWS ( FILTER ( Compared, [deliveries_pbi] >= 50 ) ),
+        "sellers_meeting_satisfaction_threshold", COUNTROWS ( FILTER ( Compared, [reviews_pbi] >= 50 ) )
+    )
+RETURN
+    // Esperado: 2.970 / 2.970 / 0 / 415 / 411
+    ADDCOLUMNS (
+        Result,
+        "ok",
+            [sellers_pbi] = 2970 && [sellers_mart] = 2970 && [sellers_with_mismatches] = 0
+                && [sellers_meeting_punctuality_threshold] = 415 && [sellers_meeting_satisfaction_threshold] = 411
+    )
+
+// -----------------------------------------------------------------------------
+// VAL-06. Puntualidad por periodo y por ámbito del envío
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR PeakMonths = { "2017-11", "2018-02", "2018-03" }
+VAR Checks =
+    UNION (
+        ROW ( "check", "Peak months: late", "expected", 3158, "actual", CALCULATE ( [Late Deliveries (G')], dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Peak months: deliveries", "expected", 20846, "actual", CALCULATE ( [Deliveries (G')], dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Rest of trend window: late", "expected", 3372, "actual", CALCULATE ( [Late Deliveries (G')], dim_date[is_in_trend_period] = 1, NOT dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Rest of trend window: deliveries", "expected", 75277, "actual", CALCULATE ( [Deliveries (G')], dim_date[is_in_trend_period] = 1, NOT dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Outside trend window: late", "expected", 3, "actual", CALCULATE ( [Late Deliveries (G')], dim_date[is_in_trend_period] = 0 ), "tolerance", 0 ),
+        ROW ( "check", "Outside trend window: deliveries", "expected", 263, "actual", CALCULATE ( [Deliveries (G')], dim_date[is_in_trend_period] = 0 ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: late", "expected", 4961, "actual", CALCULATE ( [Late Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: deliveries", "expected", 60954, "actual", CALCULATE ( [Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0 ),
+        ROW ( "check", "Same-state: late", "expected", 1559, "actual", CALCULATE ( [Late Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0 ),
+        ROW ( "check", "Same-state: deliveries", "expected", 34178, "actual", CALCULATE ( [Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: delivered orders (freight base)", "expected", 60964, "actual", CALCULATE ( [Delivered Orders (Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0 ),
+        ROW ( "check", "Same-state: delivered orders (freight base)", "expected", 34239, "actual", CALCULATE ( [Delivered Orders (Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: avg order freight", "expected", 26.554036, "actual", CALCULATE ( [Avg Order Freight (Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0.000001 ),
+        ROW ( "check", "Same-state: avg order freight", "expected", 15.185530, "actual", CALCULATE ( [Avg Order Freight (Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0.000001 ),
+        ROW ( "check", "SP (customer state): deliveries", "expected", 40427, "actual", CALCULATE ( [Deliveries (G')], fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "SP (customer state): unique customers, all orders", "expected", 40302, "actual", CALCULATE ( DISTINCTCOUNT ( fact_orders[customer_unique_id] ), fact_orders[customer_state] = "SP" ), "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )
+
+// -----------------------------------------------------------------------------
+// VAL-07. Tramos de distancia (G' con un único vendedor y con distancia)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Expected =
+    DATATABLE (
+        "band", INTEGER, "expected_late", INTEGER, "expected_deliveries", INTEGER, "expected_median_e", DOUBLE,
+        { { 1, 518, 11602, 5 }, { 2, 597, 12719, 7 }, { 3, 1934, 29772, 10 }, { 4, 1830, 25385, 12 }, { 5, 923, 9610, 15 }, { 6, 673, 5573, 18 } }
+    )
+VAR Actual =
+    ADDCOLUMNS (
+        Expected,
+        "actual_late",
+            VAR CurrentBand = [band]
+            RETURN CALCULATE ( [Late Deliveries (G', Single Seller)], fact_orders[distance_band_order] = CurrentBand ),
+        "actual_deliveries",
+            VAR CurrentBand = [band]
+            RETURN CALCULATE ( [Deliveries (G', Single Seller)], fact_orders[distance_band_order] = CurrentBand ),
+        "actual_median_e",
+            VAR CurrentBand = [band]
+            RETURN CALCULATE ( [Median Delivery Time (E)], fact_orders[distance_band_order] = CurrentBand, fact_orders[is_single_seller] = 1 )
+    )
+RETURN
+    ADDCOLUMNS (
+        Actual,
+        "ok", [actual_late] = [expected_late] && [actual_deliveries] = [expected_deliveries] && [actual_median_e] = [expected_median_e]
+    )
+
+// -----------------------------------------------------------------------------
+// VAL-08. Satisfacción frente a mart_satisfaction_by_delivery (12 grupos) y grupos de V12
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Groups =
+    SUMMARIZECOLUMNS (
+        fact_orders[delivery_outcome],
+        fact_orders[review_timing],
+        fact_orders[promise_status_at_answer],
+        "reviews_pbi", [Reviews (Latest)],
+        "score_pbi", [Avg Review Score]
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        FILTER ( Groups, NOT ISBLANK ( [reviews_pbi] ) ),
+        "reviews_mart",
+            LOOKUPVALUE (
+                mart_satisfaction_by_delivery[reviews],
+                mart_satisfaction_by_delivery[delivery_outcome], fact_orders[delivery_outcome],
+                mart_satisfaction_by_delivery[review_timing], fact_orders[review_timing],
+                mart_satisfaction_by_delivery[promise_status_at_answer], COALESCE ( fact_orders[promise_status_at_answer], "not_applicable" )
+            ),
+        "score_mart",
+            LOOKUPVALUE (
+                mart_satisfaction_by_delivery[mean_score],
+                mart_satisfaction_by_delivery[delivery_outcome], fact_orders[delivery_outcome],
+                mart_satisfaction_by_delivery[review_timing], fact_orders[review_timing],
+                mart_satisfaction_by_delivery[promise_status_at_answer], COALESCE ( fact_orders[promise_status_at_answer], "not_applicable" )
+            )
+    )
+VAR Result =
+    ROW (
+        "groups_pbi", COUNTROWS ( Compared ),
+        "groups_mart", COUNTROWS ( mart_satisfaction_by_delivery ),
+        "groups_with_mismatches",
+            COUNTROWS ( FILTER ( Compared, [reviews_pbi] <> [reviews_mart] || ABS ( [score_pbi] - [score_mart] ) > 0.000001 ) ) + 0,
+        "on_time_answered_after_n", CALCULATE ( [Reviews (Latest)], fact_orders[delivery_outcome] = "on_time", fact_orders[review_timing] = "answered_after_delivery" ),
+        "on_time_answered_after_mean", CALCULATE ( [Avg Review Score], fact_orders[delivery_outcome] = "on_time", fact_orders[review_timing] = "answered_after_delivery" ),
+        "late_answered_after_n", CALCULATE ( [Reviews (Latest)], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_after_delivery" ),
+        "late_answered_after_mean", CALCULATE ( [Avg Review Score], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_after_delivery" ),
+        "late_expired_before_n",
+            CALCULATE ( [Reviews (Latest)], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_before_delivery", fact_orders[promise_status_at_answer] = "expired_at_answer" ),
+        "late_expired_before_mean",
+            CALCULATE ( [Avg Review Score], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_before_delivery", fact_orders[promise_status_at_answer] = "expired_at_answer" )
+    )
+RETURN
+    // Esperado: 12 / 12 / 0 | 89.263 y 4,29 | 1.907 y 3,72 | 4.430 y 1,63
+    // (las medias de V12 se publicaron redondeadas a 2 decimales: tolerancia 0,005; la comparación exacta es la del mart)
+    ADDCOLUMNS (
+        Result,
+        "ok",
+            [groups_pbi] = 12 && [groups_mart] = 12 && [groups_with_mismatches] = 0
+                && [on_time_answered_after_n] = 89263 && ABS ( [on_time_answered_after_mean] - 4.29 ) <= 0.005
+                && [late_answered_after_n] = 1907 && ABS ( [late_answered_after_mean] - 3.72 ) <= 0.005
+                && [late_expired_before_n] = 4430 && ABS ( [late_expired_before_mean] - 1.63 ) <= 0.005
+    )
+
+// -----------------------------------------------------------------------------
+// VAL-09. Pagos por método
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Expected =
+    DATATABLE (
+        "payment_type", STRING, "expected_records", INTEGER, "expected_value", DOUBLE, "expected_orders", INTEGER,
+        {
+            { "credit_card", 76795, 12542084.19, 76505 },
+            { "boleto", 19784, 2869361.27, 19784 },
+            { "voucher", 5775, 379436.87, 3866 },
+            { "debit_card", 1529, 217989.79, 1528 },
+            { "not_defined", 3, 0, 3 }
+        }
+    )
+RETURN
+    ADDCOLUMNS (
+        Expected,
+        "ok",
+            VAR CurrentType = [payment_type]
+            RETURN
+                CALCULATE ( [Payment Records], fact_payments[payment_type] = CurrentType ) = [expected_records]
+                    && ABS ( COALESCE ( CALCULATE ( [Payment Value], fact_payments[payment_type] = CurrentType ), 0 ) - [expected_value] ) <= 0.005
+                    && CALCULATE ( [Orders with Payments], fact_payments[payment_type] = CurrentType ) = [expected_orders]
+    )
+
+// -----------------------------------------------------------------------------
+// VAL-10. Distribución de cuotas (pagos con tarjeta y cuotas válidas)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Expected =
+    DATATABLE (
+        "installments_group", STRING, "expected_card_payments", INTEGER,
+        { { "01", 25455 }, { "02", 12413 }, { "03", 10461 }, { "04", 7098 }, { "05", 5239 },
+          { "06", 3920 }, { "07", 1626 }, { "08", 4268 }, { "09", 644 }, { "10+", 5669 } }
+    )
+RETURN
+    ADDCOLUMNS (
+        Expected,
+        "actual_card_payments",
+            VAR CurrentGroup = [installments_group]
+            RETURN CALCULATE ( [Card Payments (Valid Installments)], fact_payments[installments_group] = CurrentGroup ),
+        "ok",
+            VAR CurrentGroup = [installments_group]
+            RETURN CALCULATE ( [Card Payments (Valid Installments)], fact_payments[installments_group] = CurrentGroup ) = [expected_card_payments]
+    )
+
+// -----------------------------------------------------------------------------
+// VAL-11. Cohortes, tramos de importe por pedido y grupos de estado
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Checks =
+    UNION (
+        ROW ( "check", "Cohort retention k = 1 (trend cohorts)", "expected", DIVIDE ( 420, 86950 ), "actual",
+              CALCULATE ( [Cohort Retention], mart_cohort_retention[is_cohort_in_trend_period] = 1, mart_cohort_retention[months_since_first_purchase] = 1 ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Cohort retention k = 12 (trend cohorts)", "expected", DIVIDE ( 36, 21401 ), "actual",
+              CALCULATE ( [Cohort Retention], mart_cohort_retention[is_cohort_in_trend_period] = 1, mart_cohort_retention[months_since_first_purchase] = 12 ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Cohort customers (k = 0, all cohorts)", "expected", 93358, "actual",
+              CALCULATE ( [Cohort Customers], mart_cohort_retention[months_since_first_purchase] = 0 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 0-50: orders", "expected", 16508, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 1 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 50-100: orders", "expected", 29420, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 2 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 100-200: orders", "expected", 31011, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 3 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 200-500: orders", "expected", 15465, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 4 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 500-1,000: orders", "expected", 2967, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 5 ), "tolerance", 0 ),
+        ROW ( "check", "Value band >1,000: orders", "expected", 1107, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 6 ), "tolerance", 0 ),
+        ROW ( "check", "Value band >1,000: GSV", "expected", 1749306.14, "actual", CALCULATE ( [GSV in Value Band], order_value_bands[band_order] = 6 ), "tolerance", 0.005 ),
+        ROW ( "check", "Status group: canceled or unavailable", "expected", 1234, "actual", CALCULATE ( [Total Orders], fact_orders[status_group] = "Canceled or unavailable" ), "tolerance", 0 ),
+        ROW ( "check", "Status group: in progress or no delivery recorded", "expected", 1729, "actual", CALCULATE ( [Total Orders], fact_orders[status_group] = "In progress or no delivery recorded" ), "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )

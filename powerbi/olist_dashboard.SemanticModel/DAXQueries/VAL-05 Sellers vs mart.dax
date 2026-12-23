@@ -1,0 +1,54 @@
+// -----------------------------------------------------------------------------
+// VAL-05. Vendedores frente a mart_seller_performance (2.970 vendedores con ventas)
+// Ventas: todos los artículos entregados. Puntualidad, plazo y satisfacción: solo pedidos
+// con un único vendedor. Puede tardar unos segundos (rankings sobre 3.095 vendedores).
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Sellers =
+    FILTER (
+        SUMMARIZECOLUMNS (
+            dim_seller[seller_id],
+            "revenue_pbi", [Product Revenue],
+            "rank_pbi", [Seller Revenue Rank],
+            "deliveries_pbi", [Seller Deliveries (G', Single Seller)],
+            "late_pbi", [Seller Late Deliveries (G', Single Seller)],
+            "reviews_pbi", [Seller Reviews (Single Seller)],
+            "score_pbi", [Seller Avg Review Score],
+            "median_e_pbi", [Seller Median Delivery Days (E)]
+        ),
+        NOT ISBLANK ( [revenue_pbi] )
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        Sellers,
+        "revenue_ok", ABS ( [revenue_pbi] - LOOKUPVALUE ( mart_seller_performance[product_revenue], mart_seller_performance[seller_id], dim_seller[seller_id] ) ) <= 0.005,
+        "rank_ok", [rank_pbi] = LOOKUPVALUE ( mart_seller_performance[revenue_rank], mart_seller_performance[seller_id], dim_seller[seller_id] ),
+        "punctuality_ok",
+            COALESCE ( [deliveries_pbi], 0 ) = LOOKUPVALUE ( mart_seller_performance[single_seller_orders_g_prime], mart_seller_performance[seller_id], dim_seller[seller_id] )
+                && COALESCE ( [late_pbi], 0 ) = LOOKUPVALUE ( mart_seller_performance[late_orders_g_prime], mart_seller_performance[seller_id], dim_seller[seller_id] ),
+        "reviews_ok",
+            COALESCE ( [reviews_pbi], 0 ) = LOOKUPVALUE ( mart_seller_performance[single_seller_reviews], mart_seller_performance[seller_id], dim_seller[seller_id] ),
+        "score_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_seller_performance[mean_review_score], mart_seller_performance[seller_id], dim_seller[seller_id] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [score_pbi] ), ABS ( [score_pbi] - MartValue ) <= 0.000001 ),
+        "median_e_ok",
+            VAR MartValue = LOOKUPVALUE ( mart_seller_performance[median_delivery_days_e], mart_seller_performance[seller_id], dim_seller[seller_id] )
+            RETURN IF ( ISBLANK ( MartValue ), ISBLANK ( [median_e_pbi] ), [median_e_pbi] = MartValue )
+    )
+VAR Result =
+    ROW (
+        "sellers_pbi", COUNTROWS ( Compared ),
+        "sellers_mart", COUNTROWS ( mart_seller_performance ),
+        "sellers_with_mismatches",
+            COUNTROWS ( FILTER ( Compared, NOT ( [revenue_ok] && [rank_ok] && [punctuality_ok] && [reviews_ok] && [score_ok] && [median_e_ok] ) ) ) + 0,
+        "sellers_meeting_punctuality_threshold", COUNTROWS ( FILTER ( Compared, [deliveries_pbi] >= 50 ) ),
+        "sellers_meeting_satisfaction_threshold", COUNTROWS ( FILTER ( Compared, [reviews_pbi] >= 50 ) )
+    )
+RETURN
+    // Esperado: 2.970 / 2.970 / 0 / 415 / 411
+    ADDCOLUMNS (
+        Result,
+        "ok",
+            [sellers_pbi] = 2970 && [sellers_mart] = 2970 && [sellers_with_mismatches] = 0
+                && [sellers_meeting_punctuality_threshold] = 415 && [sellers_meeting_satisfaction_threshold] = 411
+    )

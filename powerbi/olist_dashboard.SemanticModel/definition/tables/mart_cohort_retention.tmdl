@@ -1,0 +1,81 @@
+table mart_cohort_retention
+
+	column cohort_month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: cohort_month
+
+	column months_since_first_purchase
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: months_since_first_purchase
+
+	column activity_month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: activity_month
+
+	column cohort_size
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: cohort_size
+
+	column active_customers
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: active_customers
+
+	column retention_pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: retention_pct
+
+	column is_cohort_in_trend_period
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: is_cohort_in_trend_period
+
+	partition mart_cohort_retention = m
+		mode: import
+		queryGroup: 'Marts (full period)'
+		source = ```
+				// mart_cohort_retention: Mart desconectado (periodo completo): cohorte × meses desde la primera compra (278 filas).
+				// Nombre de la consulta: mart_cohort_retention
+				let
+				    Source = Csv.Document(
+				        File.Contents(ExportsFolder & "\mart_cohort_retention.csv"),
+				        [Delimiter = ",", Columns = 7, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
+				    ),
+				    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    // El esquema debe coincidir exactamente con la exportación validada
+				    ExpectedColumns = {"cohort_month", "months_since_first_purchase", "activity_month", "cohort_size", "active_customers", "retention_pct", "is_cohort_in_trend_period"},
+				    CheckedSchema =
+				        if Table.ColumnNames(PromotedHeaders) = ExpectedColumns then PromotedHeaders
+				        else error Error.Record("Schema", "Las columnas de mart_cohort_retention.csv no coinciden con la exportación validada"),
+				    // Un campo vacío del CSV es un NULL de SQLite (no evaluable): se conserva como null, nunca como 0 ni como texto vacío
+				    EmptyToNull = Table.TransformColumns(CheckedSchema, List.Transform(ExpectedColumns, (column) => {column, each if _ = "" then null else _})),
+				    // Tipos explícitos con configuración regional en-US (punto decimal, fechas ISO)
+				    TypedColumns = Table.TransformColumnTypes(
+				        EmptyToNull,
+				        {
+				            {"cohort_month", type text},
+				            {"months_since_first_purchase", Int64.Type},
+				            {"activity_month", type text},
+				            {"cohort_size", Int64.Type},
+				            {"active_customers", Int64.Type},
+				            {"retention_pct", type number},
+				            {"is_cohort_in_trend_period", Int64.Type}
+				        },
+				        "en-US"
+				    )
+				in
+				    TypedColumns
+				
+				```
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,366 @@
+table fact_orders
+
+	column order_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: order_id
+
+	column customer_id
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: customer_id
+
+	column customer_unique_id
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: customer_unique_id
+
+	column purchase_date_key
+		dataType: dateTime
+		isHidden
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		sourceColumn: purchase_date_key
+
+	column customer_zip_code_prefix
+		dataType: string
+		summarizeBy: none
+		sourceColumn: customer_zip_code_prefix
+
+	column customer_city
+		dataType: string
+		summarizeBy: none
+		sourceColumn: customer_city
+
+	column customer_state
+		dataType: string
+		summarizeBy: none
+		sourceColumn: customer_state
+
+	column customer_lat
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: customer_lat
+
+	column customer_lng
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: customer_lng
+
+	column order_status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: order_status
+
+	column order_purchase_timestamp
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		summarizeBy: none
+		sourceColumn: order_purchase_timestamp
+
+	column order_approved_at
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		summarizeBy: none
+		sourceColumn: order_approved_at
+
+	column order_delivered_carrier_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		summarizeBy: none
+		sourceColumn: order_delivered_carrier_date
+
+	column order_delivered_customer_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		summarizeBy: none
+		sourceColumn: order_delivered_customer_date
+
+	column order_estimated_delivery_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		summarizeBy: none
+		sourceColumn: order_estimated_delivery_date
+
+	column delivery_time_days
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: delivery_time_days
+
+	column estimated_delivery_time_days
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: estimated_delivery_time_days
+
+	column delivery_delay_days
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: delivery_delay_days
+
+	column is_late_delivery
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: is_late_delivery
+
+	column delivery_outcome
+		dataType: string
+		summarizeBy: none
+		sourceColumn: delivery_outcome
+
+	column has_inconsistent_dates
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: has_inconsistent_dates
+
+	column has_minor_date_inconsistency
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: has_minor_date_inconsistency
+
+	column has_major_date_inconsistency
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: has_major_date_inconsistency
+
+	column has_status_inconsistency
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: has_status_inconsistency
+
+	column is_long_delivery
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: is_long_delivery
+
+	column is_logistically_valid
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: is_logistically_valid
+
+	column is_in_trend_period
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: is_in_trend_period
+
+	column rule_delivery_before_carrier
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: rule_delivery_before_carrier
+
+	column rule_delivery_before_approval
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: rule_delivery_before_approval
+
+	column rule_delivery_before_purchase
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: rule_delivery_before_purchase
+
+	column in_population_a
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: in_population_a
+
+	column in_population_g_prime
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: in_population_g_prime
+
+	column in_population_g
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: in_population_g
+
+	column in_population_e
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: in_population_e
+
+	column items_count
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: items_count
+
+	column sellers_count
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: sellers_count
+
+	column is_single_seller
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: is_single_seller
+
+	column shipping_scope
+		dataType: string
+		summarizeBy: none
+		sourceColumn: shipping_scope
+
+	column distance_km
+		dataType: double
+		summarizeBy: none
+		sourceColumn: distance_km
+
+	column distance_band
+		dataType: string
+		summarizeBy: none
+		sourceColumn: distance_band
+		sortByColumn: distance_band_order
+
+	column distance_band_order
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: distance_band_order
+
+	column review_timing
+		dataType: string
+		summarizeBy: none
+		sourceColumn: review_timing
+
+	column promise_status_at_answer
+		dataType: string
+		summarizeBy: none
+		sourceColumn: promise_status_at_answer
+
+	column main_payment_type
+		dataType: string
+		summarizeBy: none
+		sourceColumn: main_payment_type
+
+	column status_group
+		dataType: string
+		summarizeBy: none
+		sourceColumn: status_group
+
+	column items_group
+		dataType: string
+		summarizeBy: none
+		sourceColumn: items_group
+
+	/// Etiqueta de presentación de promise_status_at_answer: 'Not applicable' donde la columna de origen es nula.
+	column promise_status_label = COALESCE ( fact_orders[promise_status_at_answer], "Not applicable" )
+		dataType: string
+		summarizeBy: none
+
+	partition fact_orders = m
+		mode: import
+		queryGroup: Facts
+		source = ```
+				// fact_orders: Hecho cabecera: una fila por order_id (99.441). Origen vw_fact_orders_export: 34 columnas de fact_orders + 10 atributos validados (D1).
+				// Nombre de la consulta: fact_orders
+				let
+				    Source = Csv.Document(
+				        File.Contents(ExportsFolder & "\fact_orders.csv"),
+				        [Delimiter = ",", Columns = 44, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
+				    ),
+				    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    // El esquema debe coincidir exactamente con la exportación validada
+				    ExpectedColumns = {"order_id", "customer_id", "customer_unique_id", "purchase_date_key", "customer_zip_code_prefix", "customer_city", "customer_state", "customer_lat", "customer_lng", "order_status", "order_purchase_timestamp", "order_approved_at", "order_delivered_carrier_date", "order_delivered_customer_date", "order_estimated_delivery_date", "delivery_time_days", "estimated_delivery_time_days", "delivery_delay_days", "is_late_delivery", "delivery_outcome", "has_inconsistent_dates", "has_minor_date_inconsistency", "has_major_date_inconsistency", "has_status_inconsistency", "is_long_delivery", "is_logistically_valid", "is_in_trend_period", "rule_delivery_before_carrier", "rule_delivery_before_approval", "rule_delivery_before_purchase", "in_population_a", "in_population_g_prime", "in_population_g", "in_population_e", "items_count", "sellers_count", "is_single_seller", "shipping_scope", "distance_km", "distance_band", "distance_band_order", "review_timing", "promise_status_at_answer", "main_payment_type"},
+				    CheckedSchema =
+				        if Table.ColumnNames(PromotedHeaders) = ExpectedColumns then PromotedHeaders
+				        else error Error.Record("Schema", "Las columnas de fact_orders.csv no coinciden con la exportación validada"),
+				    // Un campo vacío del CSV es un NULL de SQLite (no evaluable): se conserva como null, nunca como 0 ni como texto vacío
+				    EmptyToNull = Table.TransformColumns(CheckedSchema, List.Transform(ExpectedColumns, (column) => {column, each if _ = "" then null else _})),
+				    // Tipos explícitos con configuración regional en-US (punto decimal, fechas ISO)
+				    TypedColumns = Table.TransformColumnTypes(
+				        EmptyToNull,
+				        {
+				            {"order_id", type text},
+				            {"customer_id", type text},
+				            {"customer_unique_id", type text},
+				            {"purchase_date_key", type date},
+				            {"customer_zip_code_prefix", type text},
+				            {"customer_city", type text},
+				            {"customer_state", type text},
+				            {"customer_lat", type number},
+				            {"customer_lng", type number},
+				            {"order_status", type text},
+				            {"order_purchase_timestamp", type datetime},
+				            {"order_approved_at", type datetime},
+				            {"order_delivered_carrier_date", type datetime},
+				            {"order_delivered_customer_date", type datetime},
+				            {"order_estimated_delivery_date", type datetime},
+				            {"delivery_time_days", Int64.Type},
+				            {"estimated_delivery_time_days", Int64.Type},
+				            {"delivery_delay_days", Int64.Type},
+				            {"is_late_delivery", Int64.Type},
+				            {"delivery_outcome", type text},
+				            {"has_inconsistent_dates", Int64.Type},
+				            {"has_minor_date_inconsistency", Int64.Type},
+				            {"has_major_date_inconsistency", Int64.Type},
+				            {"has_status_inconsistency", Int64.Type},
+				            {"is_long_delivery", Int64.Type},
+				            {"is_logistically_valid", Int64.Type},
+				            {"is_in_trend_period", Int64.Type},
+				            {"rule_delivery_before_carrier", Int64.Type},
+				            {"rule_delivery_before_approval", Int64.Type},
+				            {"rule_delivery_before_purchase", Int64.Type},
+				            {"in_population_a", Int64.Type},
+				            {"in_population_g_prime", Int64.Type},
+				            {"in_population_g", Int64.Type},
+				            {"in_population_e", Int64.Type},
+				            {"items_count", Int64.Type},
+				            {"sellers_count", Int64.Type},
+				            {"is_single_seller", Int64.Type},
+				            {"shipping_scope", type text},
+				            {"distance_km", type number},
+				            {"distance_band", type text},
+				            {"distance_band_order", Int64.Type},
+				            {"review_timing", type text},
+				            {"promise_status_at_answer", type text},
+				            {"main_payment_type", type text}
+				        },
+				        "en-US"
+				    ),
+				    // Columna de presentación: Grupo de estado del pedido (misma regla que q1_4)
+				    AddedStatusGroup = Table.AddColumn(TypedColumns, "status_group", each if [order_status] = "delivered" then "Delivered" else if List.Contains({"canceled", "unavailable"}, [order_status]) then "Canceled or unavailable" else "In progress or no delivery recorded", type text),
+				    // Columna de presentación: Artículos por pedido agrupados (1, 2, 3, 4+); nulo en los 775 pedidos sin artículos
+				    AddedItemsGroup = Table.AddColumn(AddedStatusGroup, "items_group", each if [items_count] = null then null else if [items_count] >= 4 then "4+" else Text.From([items_count]), type text)
+				in
+				    AddedItemsGroup
+				
+				```
+
+	annotation PBI_ResultType = Table
+

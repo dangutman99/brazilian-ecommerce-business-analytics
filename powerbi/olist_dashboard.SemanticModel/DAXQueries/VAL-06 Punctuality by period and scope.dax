@@ -1,0 +1,26 @@
+// -----------------------------------------------------------------------------
+// VAL-06. Puntualidad por periodo y por ámbito del envío
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR PeakMonths = { "2017-11", "2018-02", "2018-03" }
+VAR Checks =
+    UNION (
+        ROW ( "check", "Peak months: late", "expected", 3158, "actual", CALCULATE ( [Late Deliveries (G')], dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Peak months: deliveries", "expected", 20846, "actual", CALCULATE ( [Deliveries (G')], dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Rest of trend window: late", "expected", 3372, "actual", CALCULATE ( [Late Deliveries (G')], dim_date[is_in_trend_period] = 1, NOT dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Rest of trend window: deliveries", "expected", 75277, "actual", CALCULATE ( [Deliveries (G')], dim_date[is_in_trend_period] = 1, NOT dim_date[year_month] IN PeakMonths ), "tolerance", 0 ),
+        ROW ( "check", "Outside trend window: late", "expected", 3, "actual", CALCULATE ( [Late Deliveries (G')], dim_date[is_in_trend_period] = 0 ), "tolerance", 0 ),
+        ROW ( "check", "Outside trend window: deliveries", "expected", 263, "actual", CALCULATE ( [Deliveries (G')], dim_date[is_in_trend_period] = 0 ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: late", "expected", 4961, "actual", CALCULATE ( [Late Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: deliveries", "expected", 60954, "actual", CALCULATE ( [Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0 ),
+        ROW ( "check", "Same-state: late", "expected", 1559, "actual", CALCULATE ( [Late Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0 ),
+        ROW ( "check", "Same-state: deliveries", "expected", 34178, "actual", CALCULATE ( [Deliveries (G', Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: delivered orders (freight base)", "expected", 60964, "actual", CALCULATE ( [Delivered Orders (Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0 ),
+        ROW ( "check", "Same-state: delivered orders (freight base)", "expected", 34239, "actual", CALCULATE ( [Delivered Orders (Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0 ),
+        ROW ( "check", "Inter-state: avg order freight", "expected", 26.554036, "actual", CALCULATE ( [Avg Order Freight (Single Seller)], fact_orders[shipping_scope] = "inter_state" ), "tolerance", 0.000001 ),
+        ROW ( "check", "Same-state: avg order freight", "expected", 15.185530, "actual", CALCULATE ( [Avg Order Freight (Single Seller)], fact_orders[shipping_scope] = "same_state" ), "tolerance", 0.000001 ),
+        ROW ( "check", "SP (customer state): deliveries", "expected", 40427, "actual", CALCULATE ( [Deliveries (G')], fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "SP (customer state): unique customers, all orders", "expected", 40302, "actual", CALCULATE ( DISTINCTCOUNT ( fact_orders[customer_unique_id] ), fact_orders[customer_state] = "SP" ), "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )

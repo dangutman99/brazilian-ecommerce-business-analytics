@@ -1,0 +1,709 @@
+// =============================================================================
+// powerbi/dax/measures.dax
+// Medidas DAX del dashboard (Fase 6). Todas viven en la tabla '_Measures'.
+//
+// Fuente de verdad de las medidas. powerbi/tools/build_pbip.py lee este archivo y genera las
+// 102 medidas en la tabla '_Measures' del proyecto (TMDL), con su carpeta y su formato, y
+// regenera dax/measure_catalog.md. No hace falta pegar nada en Power BI Desktop.
+//
+// Formato obligatorio de cada medida (lo comprueba el generador):
+//   // <carpeta> | <formato> | <descripción>
+//   MEASURE '_Measures'[<nombre>] =
+//       <expresión DAX, sangrada 8 espacios>
+// El formato "texto" indica una medida de texto (sin cadena de formato).
+// El archivo sigue siendo ejecutable tal cual en DAX query view (DEFINE ... EVALUATE).
+//
+// Convenciones:
+//   - Nombres en inglés. Cada medida indica en su comentario: carpeta | formato | población.
+//   - Las tasas devuelven fracciones (0,0678) y se formatean como porcentaje.
+//   - Los filtros de población se aplican con KEEPFILTERS: en un desglose por la misma
+//     columna se intersecan con el contexto y no lo sobrescriben.
+//   - Ingresos (D2): solo fact_order_items y pedidos 'delivered'. payment_value nunca es venta.
+//   - Puntualidad: población G' (in_population_g_prime = 1). Duraciones: población E.
+//   - Valoraciones: solo la más reciente de cada pedido (is_latest_review = 1, D5).
+//   - Métricas de vendedor y de ruta: solo pedidos con un único vendedor (is_single_seller = 1).
+//   - Medidas "Historical": ignoran todos los filtros (REMOVEFILTERS()) y lo dicen en su nombre.
+//   - Rankings por importe: RANK sobre el importe redondeado a 2 decimales, empates compartidos (SKIP).
+//   - Precisión: los importes son decimal fijo (sumas exactas al céntimo). En DAX, decimal fijo
+//     dividido entre un recuento devuelve decimal fijo con solo 4 decimales; por eso, en los
+//     cocientes importe / recuento el numerador se convierte a DOUBLE antes de dividir. No cambia
+//     la definición (mismo numerador, denominador y población), solo evita ese redondeo.
+// =============================================================================
+
+DEFINE
+
+    // =========================================================================
+    // 01 Commercial
+    // =========================================================================
+
+    // 01 Commercial | "R$ "#,0.00 | Artículos de pedidos delivered (D2)
+    MEASURE '_Measures'[Product Revenue] =
+        CALCULATE ( SUM ( fact_order_items[price] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+
+    // 01 Commercial | "R$ "#,0.00 | Artículos de pedidos delivered (D2)
+    MEASURE '_Measures'[Freight Revenue] =
+        CALCULATE ( SUM ( fact_order_items[freight_value] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+
+    // 01 Commercial | "R$ "#,0.00 | Product Revenue + Freight Revenue (D2)
+    MEASURE '_Measures'[Gross Sales Value] =
+        [Product Revenue] + [Freight Revenue]
+
+    // 01 Commercial | #,0 | Pedidos delivered (filtros de pedido, fecha, estado del cliente y persona)
+    MEASURE '_Measures'[Delivered Orders] =
+        CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+
+    // 01 Commercial | #,0 | Pedidos delivered con artículos en el contexto (usar en páginas con filtros de producto o vendedor)
+    MEASURE '_Measures'[Delivered Orders (Item Context)] =
+        CALCULATE ( DISTINCTCOUNT ( fact_order_items[order_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+
+    // 01 Commercial | "R$ "#,0.00 | Product Revenue / Delivered Orders (solo a nivel de pedido)
+    MEASURE '_Measures'[Product AOV] =
+        DIVIDE ( CONVERT ( [Product Revenue], DOUBLE ), [Delivered Orders] )
+
+    // 01 Commercial | "R$ "#,0.00 | Gross Sales Value / Delivered Orders (solo a nivel de pedido)
+    MEASURE '_Measures'[Total AOV] =
+        DIVIDE ( CONVERT ( [Gross Sales Value], DOUBLE ), [Delivered Orders] )
+
+    // 01 Commercial | 0.00% | Freight Revenue / Gross Sales Value
+    MEASURE '_Measures'[Freight Share of GSV] =
+        DIVIDE ( [Freight Revenue], [Gross Sales Value] )
+
+    // 01 Commercial | #,0 | Artículos de pedidos delivered
+    MEASURE '_Measures'[Items Sold] =
+        CALCULATE ( COUNTROWS ( fact_order_items ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+
+    // 01 Commercial | "R$ "#,0.00 | Product Revenue / Items Sold
+    MEASURE '_Measures'[Avg Item Price] =
+        DIVIDE ( CONVERT ( [Product Revenue], DOUBLE ), [Items Sold] )
+
+    // 01 Commercial | #,0 | Pedidos de cualquier estado
+    MEASURE '_Measures'[Total Orders] =
+        COUNTROWS ( fact_orders )
+
+    // 01 Commercial | 0.00% | Delivered Orders / Total Orders
+    MEASURE '_Measures'[Delivered Orders Share] =
+        DIVIDE ( [Delivered Orders], [Total Orders] )
+
+    // 01 Commercial | #,0 | Pedidos canceled o unavailable
+    MEASURE '_Measures'[Canceled or Unavailable Orders] =
+        CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[order_status] IN { "canceled", "unavailable" } ) )
+
+    // 01 Commercial | 0.00% | Pedidos del grupo / pedidos del contexto sin el desglose por grupo
+    MEASURE '_Measures'[Orders Share by Status Group] =
+        DIVIDE ( [Total Orders], CALCULATE ( [Total Orders], ALLSELECTED ( fact_orders[status_group] ), ALLSELECTED ( fact_orders[order_status] ) ) )
+
+    // 01 Commercial | #,0 | Pedidos delivered cuyo Gross Sales Value cae en el tramo de order_value_bands (q1_5)
+    MEASURE '_Measures'[Delivered Orders in Value Band] =
+        VAR LowerBound = SELECTEDVALUE ( order_value_bands[lower_bound] )
+        VAR UpperBound = SELECTEDVALUE ( order_value_bands[upper_bound] )
+        VAR OrdersInContext =
+            CALCULATETABLE ( VALUES ( fact_orders[order_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+        RETURN
+            IF (
+                HASONEVALUE ( order_value_bands[band_order] ),
+                COUNTROWS (
+                    FILTER (
+                        OrdersInContext,
+                        VAR OrderValue = [Gross Sales Value]
+                        RETURN OrderValue > LowerBound && ( ISBLANK ( UpperBound ) || OrderValue <= UpperBound )
+                    )
+                ),
+                [Delivered Orders]
+            )
+
+    // 01 Commercial | "R$ "#,0.00 | Gross Sales Value de los pedidos delivered del tramo
+    MEASURE '_Measures'[GSV in Value Band] =
+        VAR LowerBound = SELECTEDVALUE ( order_value_bands[lower_bound] )
+        VAR UpperBound = SELECTEDVALUE ( order_value_bands[upper_bound] )
+        VAR OrdersInContext =
+            CALCULATETABLE ( VALUES ( fact_orders[order_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+        RETURN
+            IF (
+                HASONEVALUE ( order_value_bands[band_order] ),
+                SUMX (
+                    FILTER (
+                        ADDCOLUMNS ( OrdersInContext, "@OrderValue", [Gross Sales Value] ),
+                        [@OrderValue] > LowerBound && ( ISBLANK ( UpperBound ) || [@OrderValue] <= UpperBound )
+                    ),
+                    [@OrderValue]
+                ),
+                [Gross Sales Value]
+            )
+
+    // =========================================================================
+    // 02 Trends & Growth (D1: las tendencias solo usan el periodo 2017-01 a 2018-08)
+    // =========================================================================
+
+    // 02 Trends & Growth | "R$ "#,0.00 | GSV del mes anterior; en blanco si el mes actual o el anterior quedan fuera del periodo de tendencias
+    MEASURE '_Measures'[GSV Previous Month] =
+        VAR CurrentInTrend = MIN ( dim_date[is_in_trend_period] )
+        RETURN
+            IF (
+                HASONEVALUE ( dim_date[year_month] ) && CurrentInTrend = 1,
+                CALCULATE (
+                    [Gross Sales Value],
+                    DATEADD ( dim_date[date_key], -1, MONTH ),
+                    dim_date[is_in_trend_period] = 1
+                )
+            )
+
+    // 02 Trends & Growth | 0.00% | (GSV − GSV del mes anterior) / GSV del mes anterior
+    MEASURE '_Measures'[GSV MoM Growth] =
+        VAR PreviousValue = [GSV Previous Month]
+        RETURN IF ( NOT ISBLANK ( PreviousValue ), DIVIDE ( [Gross Sales Value] - PreviousValue, PreviousValue ) )
+
+    // 02 Trends & Growth | "R$ "#,0.00 | Media de los 3 últimos meses; solo si los 3 están en el periodo de tendencias (como el mart)
+    MEASURE '_Measures'[GSV 3M Moving Average] =
+        VAR FirstDay = MIN ( dim_date[date_key] )
+        VAR LastDay = MAX ( dim_date[date_key] )
+        VAR Window = DATESBETWEEN ( dim_date[date_key], EDATE ( FirstDay, -2 ), LastDay )
+        VAR MonthsInTrend =
+            CALCULATE ( DISTINCTCOUNT ( dim_date[year_month] ), Window, dim_date[is_in_trend_period] = 1 )
+        RETURN
+            IF (
+                HASONEVALUE ( dim_date[year_month] ) && MonthsInTrend = 3,
+                DIVIDE ( CONVERT ( CALCULATE ( [Gross Sales Value], Window ), DOUBLE ), 3 )
+            )
+
+    // 02 Trends & Growth | "R$ "#,0.00 | GSV acumulado desde 2017-01 hasta el último día del contexto, dentro del periodo de tendencias
+    MEASURE '_Measures'[GSV Cumulative (Trend Window)] =
+        VAR LastDay = MAX ( dim_date[date_key] )
+        RETURN
+            CALCULATE (
+                [Gross Sales Value],
+                FILTER ( ALL ( dim_date ), dim_date[date_key] <= LastDay && dim_date[is_in_trend_period] = 1 )
+            )
+
+    // 02 Trends & Growth | "R$ "#,0.00 | GSV del mismo mes del año anterior, si ambos meses están en el periodo de tendencias
+    MEASURE '_Measures'[GSV Same Month Last Year] =
+        VAR CurrentInTrend = MIN ( dim_date[is_in_trend_period] )
+        RETURN
+            IF (
+                HASONEVALUE ( dim_date[year_month] ) && CurrentInTrend = 1,
+                CALCULATE ( [Gross Sales Value], SAMEPERIODLASTYEAR ( dim_date[date_key] ), dim_date[is_in_trend_period] = 1 )
+            )
+
+    // 02 Trends & Growth | 0.00% | Crecimiento frente al mismo mes del año anterior (solo meses de 2018)
+    MEASURE '_Measures'[GSV YoY Growth] =
+        VAR PreviousValue = [GSV Same Month Last Year]
+        RETURN IF ( NOT ISBLANK ( PreviousValue ), DIVIDE ( [Gross Sales Value] - PreviousValue, PreviousValue ) )
+
+    // 02 Trends & Growth | "R$ "#,0.00 | GSV de enero-agosto de 2017 (comparación interanual de q1_3; ignora los filtros de fecha)
+    MEASURE '_Measures'[GSV Jan-Aug 2017] =
+        CALCULATE ( [Gross Sales Value], REMOVEFILTERS ( dim_date ), dim_date[year] = 2017, dim_date[month] <= 8 )
+
+    // 02 Trends & Growth | "R$ "#,0.00 | GSV de enero-agosto de 2018
+    MEASURE '_Measures'[GSV Jan-Aug 2018] =
+        CALCULATE ( [Gross Sales Value], REMOVEFILTERS ( dim_date ), dim_date[year] = 2018, dim_date[month] <= 8 )
+
+    // 02 Trends & Growth | 0.00% | Crecimiento interanual comparable del GSV (enero-agosto)
+    MEASURE '_Measures'[GSV YoY Growth Jan-Aug] =
+        DIVIDE ( [GSV Jan-Aug 2018] - [GSV Jan-Aug 2017], [GSV Jan-Aug 2017] )
+
+    // 02 Trends & Growth | 0.00% | Crecimiento interanual comparable de los pedidos de cualquier estado (enero-agosto)
+    MEASURE '_Measures'[Orders YoY Growth Jan-Aug] =
+        VAR Orders2017 = CALCULATE ( [Total Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2017, dim_date[month] <= 8 )
+        VAR Orders2018 = CALCULATE ( [Total Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2018, dim_date[month] <= 8 )
+        RETURN DIVIDE ( Orders2018 - Orders2017, Orders2017 )
+
+    // 02 Trends & Growth | 0.00% | Crecimiento interanual comparable de los pedidos delivered (enero-agosto)
+    MEASURE '_Measures'[Delivered Orders YoY Growth Jan-Aug] =
+        VAR Orders2017 = CALCULATE ( [Delivered Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2017, dim_date[month] <= 8 )
+        VAR Orders2018 = CALCULATE ( [Delivered Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2018, dim_date[month] <= 8 )
+        RETURN DIVIDE ( Orders2018 - Orders2017, Orders2017 )
+
+    // 02 Trends & Growth | texto | Etiqueta del periodo seleccionado para subtítulos ("Jan 2017 – Aug 2018")
+    MEASURE '_Measures'[Selected Period Label] =
+        VAR FirstDay = CALCULATE ( MIN ( fact_orders[purchase_date_key] ) )
+        VAR LastDay = CALCULATE ( MAX ( fact_orders[purchase_date_key] ) )
+        RETURN IF ( NOT ISBLANK ( FirstDay ), FORMAT ( FirstDay, "mmm yyyy" ) & " – " & FORMAT ( LastDay, "mmm yyyy" ) )
+
+    // =========================================================================
+    // 03 Customers (persona = customer_unique_id; recurrencia sobre pedidos delivered)
+    // =========================================================================
+
+    // 03 Customers | #,0 | Personas distintas con algún pedido delivered en el contexto
+    MEASURE '_Measures'[Unique Customers] =
+        CALCULATE ( DISTINCTCOUNT ( fact_orders[customer_unique_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+
+    // 03 Customers | #,0 | Personas activas en cada mes cuyo primer pedido delivered (cohort_month) es de ese mes; suma de meses
+    MEASURE '_Measures'[New Customers] =
+        SUMX (
+            VALUES ( dim_date[year_month] ),
+            VAR CurrentMonth = dim_date[year_month]
+            RETURN
+                CALCULATE (
+                    DISTINCTCOUNT ( fact_orders[customer_unique_id] ),
+                    KEEPFILTERS ( fact_orders[order_status] = "delivered" ),
+                    dim_customer_person[cohort_month] = CurrentMonth
+                )
+        )
+
+    // 03 Customers | #,0 | Suma mensual de personas activas (mismo criterio que mart_monthly_kpis.active_customers)
+    MEASURE '_Measures'[Active Customers (Monthly Sum)] =
+        SUMX ( VALUES ( dim_date[year_month] ), CALCULATE ( [Unique Customers] ) )
+
+    // 03 Customers | #,0 | Personas activas del mes que ya habían comprado antes; suma de meses
+    MEASURE '_Measures'[Returning Customers] =
+        [Active Customers (Monthly Sum)] - [New Customers]
+
+    // 03 Customers | 0.00% | Returning Customers / Active Customers (Monthly Sum)
+    MEASURE '_Measures'[Returning Customers Share] =
+        DIVIDE ( [Returning Customers], [Active Customers (Monthly Sum)] )
+
+    // 03 Customers | #,0 | Personas con 2 o más pedidos delivered DENTRO del contexto seleccionado (D3, medida dinámica)
+    MEASURE '_Measures'[Repeat Customers (Selected Period)] =
+        VAR CustomersInContext =
+            CALCULATETABLE ( VALUES ( fact_orders[customer_unique_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+        RETURN
+            COUNTROWS (
+                FILTER (
+                    CustomersInContext,
+                    CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) ) >= 2
+                )
+            )
+
+    // 03 Customers | 0.00% | Repeat Customers (Selected Period) / Unique Customers (D3, responde a fecha y estado)
+    MEASURE '_Measures'[Repeat Customer Rate (Selected Period)] =
+        DIVIDE ( [Repeat Customers (Selected Period)], [Unique Customers] )
+
+    // 03 Customers | #,0 | Histórico: personas con algún pedido delivered (93.358). Ignora todos los filtros
+    MEASURE '_Measures'[Historical Customers with Delivered Orders] =
+        CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[has_delivered_order] = 1 )
+
+    // 03 Customers | #,0 | Histórico: personas recurrentes (2.801). Ignora todos los filtros
+    MEASURE '_Measures'[Historical Repeat Customers] =
+        CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[is_repeat_customer] = 1 )
+
+    // 03 Customers | 0.00% | Histórico: 2.801 / 93.358 = 3,00 % (D3). Ignora todos los filtros
+    MEASURE '_Measures'[Historical Repeat Customer Rate] =
+        DIVIDE ( [Historical Repeat Customers], [Historical Customers with Delivered Orders] )
+
+    // 03 Customers | #,0 | Histórico: recurrentes con la 2.ª compra el mismo día natural (829)
+    MEASURE '_Measures'[Historical Same-Day Repeat Customers] =
+        CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[is_same_day_repeat] = 1 )
+
+    // 03 Customers | #,0 | Histórico: recurrentes con la 2.ª compra en otro día natural (1.972)
+    MEASURE '_Measures'[Historical Other-Day Repeat Customers] =
+        CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[is_other_day_repeat] = 1 )
+
+    // 03 Customers | 0.00% | Histórico: same-day / recurrentes (29,60 %)
+    MEASURE '_Measures'[Historical Same-Day Repeat Share] =
+        DIVIDE ( [Historical Same-Day Repeat Customers], [Historical Repeat Customers] )
+
+    // 03 Customers | #,0 | Histórico: mediana de días naturales hasta la 2.ª compra (29)
+    MEASURE '_Measures'[Historical Median Days to Second Purchase] =
+        CALCULATE ( MEDIAN ( dim_customer_person[days_to_second_purchase] ), REMOVEFILTERS () )
+
+    // 03 Customers | "R$ "#,0.00 | Gross Sales Value / Unique Customers
+    MEASURE '_Measures'[GSV per Customer] =
+        DIVIDE ( CONVERT ( [Gross Sales Value], DOUBLE ), [Unique Customers] )
+
+    // 03 Customers | #,0 | Personas de las cohortes del contexto (mart_cohort_retention, periodo completo)
+    MEASURE '_Measures'[Cohort Customers] =
+        SUM ( mart_cohort_retention[cohort_size] )
+
+    // 03 Customers | 0.00% | Personas activas / personas de la cohorte (ponderada por personas, como q2_4b)
+    MEASURE '_Measures'[Cohort Retention] =
+        DIVIDE ( SUM ( mart_cohort_retention[active_customers] ), SUM ( mart_cohort_retention[cohort_size] ) )
+
+    // =========================================================================
+    // 04 Products & Sellers
+    // =========================================================================
+
+    // 04 Products & Sellers | 0 | RANK por Product Revenue al céntimo entre las categorías seleccionadas (empates compartidos)
+    MEASURE '_Measures'[Category Revenue Rank] =
+        IF (
+            HASONEVALUE ( dim_product[category_label] ) && NOT ISBLANK ( [Product Revenue] ),
+            RANKX ( ALLSELECTED ( dim_product[category_label] ), ROUND ( [Product Revenue], 2 ), , DESC, SKIP )
+        )
+
+    // 04 Products & Sellers | 0.00% | Product Revenue de la categoría / de las categorías seleccionadas
+    MEASURE '_Measures'[Category Revenue Share] =
+        DIVIDE ( [Product Revenue], CALCULATE ( [Product Revenue], ALLSELECTED ( dim_product[category_label] ) ) )
+
+    // 04 Products & Sellers | 0.00% | Pareto: cuota acumulada de las categorías con importe al céntimo >= el actual (empates comparten acumulado)
+    MEASURE '_Measures'[Category Cumulative Revenue Share] =
+        VAR CurrentRevenue = ROUND ( [Product Revenue], 2 )
+        VAR Categories = ADDCOLUMNS ( ALLSELECTED ( dim_product[category_label] ), "@Revenue", [Product Revenue] )
+        RETURN
+            IF (
+                HASONEVALUE ( dim_product[category_label] ) && NOT ISBLANK ( CurrentRevenue ),
+                DIVIDE (
+                    SUMX ( FILTER ( Categories, ROUND ( [@Revenue], 2 ) >= CurrentRevenue ), [@Revenue] ),
+                    SUMX ( Categories, [@Revenue] )
+                )
+            )
+
+    // 04 Products & Sellers | 0.00% | Items Sold de la categoría / de las categorías seleccionadas
+    MEASURE '_Measures'[Items Sold Share] =
+        DIVIDE ( [Items Sold], CALCULATE ( [Items Sold], ALLSELECTED ( dim_product[category_label] ) ) )
+
+    // 04 Products & Sellers | 0.00% | Pareto con Top N (entrega 2): cuota acumulada sobre TODAS las categorías del contexto de fecha y estado; ignora los filtros de categoría (Top N del visual y segmentador Category); empates comparten acumulado
+    MEASURE '_Measures'[Category Cumulative Revenue Share (All Categories)] =
+        VAR CurrentRevenue = ROUND ( [Product Revenue], 2 )
+        VAR Categories =
+            CALCULATETABLE (
+                ADDCOLUMNS ( VALUES ( dim_product[category_label] ), "@Revenue", [Product Revenue] ),
+                REMOVEFILTERS ( dim_product[category_label] )
+            )
+        RETURN
+            IF (
+                HASONEVALUE ( dim_product[category_label] ) && NOT ISBLANK ( CurrentRevenue ),
+                DIVIDE (
+                    SUMX ( FILTER ( Categories, ROUND ( [@Revenue], 2 ) >= CurrentRevenue ), [@Revenue] ),
+                    SUMX ( Categories, [@Revenue] )
+                )
+            )
+
+    // 04 Products & Sellers | 0.00% | Items Sold de la categoría / de TODAS las categorías del contexto de fecha y estado (entrega 2; ignora los filtros de categoría)
+    MEASURE '_Measures'[Items Sold Share (All Categories)] =
+        DIVIDE ( [Items Sold], CALCULATE ( [Items Sold], REMOVEFILTERS ( dim_product[category_label] ) ) )
+
+    // 04 Products & Sellers | #,0 | Vendedores con artículos de pedidos delivered en el contexto (2.970 en el histórico)
+    MEASURE '_Measures'[Sellers with Sales] =
+        CALCULATE ( DISTINCTCOUNT ( fact_order_items[seller_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+
+    // 04 Products & Sellers | 0.00% | Cuota del Product Revenue del 10 % de vendedores con más ingresos: ceil(n × 0,10) vendedores
+    MEASURE '_Measures'[Top 10% Sellers Revenue Share] =
+        VAR SellerRevenue =
+            FILTER ( ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", [Product Revenue] ), NOT ISBLANK ( [@Revenue] ) )
+        VAR TopSellerCount = ROUNDUP ( COUNTROWS ( SellerRevenue ) * 0.10, 0 )
+        VAR TopSellers = TOPN ( TopSellerCount, SellerRevenue, ROUND ( [@Revenue], 2 ), DESC )
+        RETURN DIVIDE ( SUMX ( TopSellers, [@Revenue] ), SUMX ( SellerRevenue, [@Revenue] ) )
+
+    // 04 Products & Sellers | 0.00% | Cuota del Product Revenue del 20 % de vendedores con más ingresos: ceil(n × 0,20) vendedores
+    MEASURE '_Measures'[Top 20% Sellers Revenue Share] =
+        VAR SellerRevenue =
+            FILTER ( ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", [Product Revenue] ), NOT ISBLANK ( [@Revenue] ) )
+        VAR TopSellerCount = ROUNDUP ( COUNTROWS ( SellerRevenue ) * 0.20, 0 )
+        VAR TopSellers = TOPN ( TopSellerCount, SellerRevenue, ROUND ( [@Revenue], 2 ), DESC )
+        RETURN DIVIDE ( SUMX ( TopSellers, [@Revenue] ), SUMX ( SellerRevenue, [@Revenue] ) )
+
+    // 04 Products & Sellers | #,0 | Vendedores necesarios para el 80 % del Product Revenue, contando el grupo de empate completo (como q4_2)
+    MEASURE '_Measures'[Sellers to Reach 80% Revenue] =
+        VAR SellerRevenue =
+            ADDCOLUMNS (
+                FILTER ( ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", [Product Revenue] ), NOT ISBLANK ( [@Revenue] ) ),
+                "@Rounded", ROUND ( [@Revenue], 2 )
+            )
+        VAR TotalRevenue = SUMX ( SellerRevenue, [@Revenue] )
+        VAR WithCumulative =
+            ADDCOLUMNS (
+                SellerRevenue,
+                "@Cumulative",
+                    VAR CurrentRevenue = [@Rounded]
+                    RETURN DIVIDE ( SUMX ( FILTER ( SellerRevenue, [@Rounded] >= CurrentRevenue ), [@Revenue] ), TotalRevenue )
+            )
+        VAR Threshold = MAXX ( FILTER ( WithCumulative, [@Cumulative] >= 0.80 ), [@Rounded] )
+        RETURN COUNTROWS ( FILTER ( SellerRevenue, [@Rounded] >= Threshold ) )
+
+    // 04 Products & Sellers | 0.00% | Sellers to Reach 80% Revenue / Sellers with Sales
+    MEASURE '_Measures'[Sellers to Reach 80% Revenue Share] =
+        DIVIDE ( [Sellers to Reach 80% Revenue], [Sellers with Sales] )
+
+    // 04 Products & Sellers | 0 | RANK por Product Revenue al céntimo entre los vendedores seleccionados con ventas
+    MEASURE '_Measures'[Seller Revenue Rank] =
+        IF (
+            HASONEVALUE ( dim_seller[seller_id] ) && NOT ISBLANK ( [Product Revenue] ),
+            RANKX (
+                FILTER ( ALLSELECTED ( dim_seller[seller_id] ), NOT ISBLANK ( [Product Revenue] ) ),
+                ROUND ( [Product Revenue], 2 ), , DESC, SKIP
+            )
+        )
+
+    // 04 Products & Sellers | 0 | Histórico (entrega 2): puesto por Product Revenue al céntimo entre los 2.970 vendedores con ventas entregadas, periodo completo. Ignora todos los filtros; empates comparten puesto (RANK, sin desempatar por seller_id)
+    MEASURE '_Measures'[Historical Seller Revenue Rank] =
+        VAR CurrentSeller = SELECTEDVALUE ( dim_seller[seller_id] )
+        VAR AllSellers =
+            CALCULATETABLE (
+                ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", ROUND ( [Product Revenue], 2 ) ),
+                REMOVEFILTERS ()
+            )
+        VAR CurrentRevenue = MAXX ( FILTER ( AllSellers, dim_seller[seller_id] = CurrentSeller ), [@Revenue] )
+        RETURN
+            IF (
+                NOT ISBLANK ( CurrentSeller ) && NOT ISBLANK ( CurrentRevenue ),
+                COUNTROWS ( FILTER ( AllSellers, [@Revenue] > CurrentRevenue ) ) + 1
+            )
+
+    // 04 Products & Sellers | #,0 | Pedidos de G' con un único vendedor del vendedor en contexto (denominador de su tasa de retraso)
+    MEASURE '_Measures'[Seller Deliveries (G', Single Seller)] =
+        CALCULATE (
+            COUNTROWS ( fact_orders ),
+            TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+            KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+            KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 )
+        )
+
+    // 04 Products & Sellers | #,0 | Entregas tardías de esos pedidos (numerador)
+    MEASURE '_Measures'[Seller Late Deliveries (G', Single Seller)] =
+        CALCULATE (
+            SUM ( fact_orders[is_late_delivery] ),
+            TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+            KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+            KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 )
+        )
+
+    // 04 Products & Sellers | 0.00% | Tasa de retraso del vendedor (G', un único vendedor)
+    MEASURE '_Measures'[Seller Delay Rate] =
+        DIVIDE ( [Seller Late Deliveries (G', Single Seller)], [Seller Deliveries (G', Single Seller)] )
+
+    // 04 Products & Sellers | 0.00% | Tasa de retraso solo de los vendedores con 50+ pedidos de G' con un único vendedor (entrega 2); en blanco para el resto. Permite un Top N que elige solo entre vendedores elegibles
+    MEASURE '_Measures'[Seller Delay Rate (Eligible Sellers)] =
+        IF ( [Seller Meets Punctuality Threshold] = 1, [Seller Delay Rate] )
+
+    // 04 Products & Sellers | 0.00% | Límite inferior de Wilson al 95 % de la tasa de retraso del vendedor
+    MEASURE '_Measures'[Seller Delay Rate CI Low] =
+        VAR N = [Seller Deliveries (G', Single Seller)]
+        VAR P = DIVIDE ( [Seller Late Deliveries (G', Single Seller)], N )
+        VAR Z = 1.96
+        VAR Denominator = 1 + Z ^ 2 / N
+        VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+        VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+        RETURN IF ( N > 0, Centre - HalfWidth )
+
+    // 04 Products & Sellers | 0.00% | Límite superior de Wilson al 95 % de la tasa de retraso del vendedor
+    MEASURE '_Measures'[Seller Delay Rate CI High] =
+        VAR N = [Seller Deliveries (G', Single Seller)]
+        VAR P = DIVIDE ( [Seller Late Deliveries (G', Single Seller)], N )
+        VAR Z = 1.96
+        VAR Denominator = 1 + Z ^ 2 / N
+        VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+        VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+        RETURN IF ( N > 0, Centre + HalfWidth )
+
+    // 04 Products & Sellers | #,0 | Valoraciones más recientes de pedidos delivered con un único vendedor (denominador de su nota)
+    MEASURE '_Measures'[Seller Reviews (Single Seller)] =
+        CALCULATE (
+            COUNTROWS ( fact_reviews ),
+            KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ),
+            TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+            KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+            KEEPFILTERS ( fact_orders[order_status] = "delivered" )
+        )
+
+    // 04 Products & Sellers | 0.00 | Nota media del vendedor (última valoración, pedidos delivered con un único vendedor)
+    MEASURE '_Measures'[Seller Avg Review Score] =
+        CALCULATE (
+            AVERAGE ( fact_reviews[review_score] ),
+            KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ),
+            TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+            KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+            KEEPFILTERS ( fact_orders[order_status] = "delivered" )
+        )
+
+    // 04 Products & Sellers | 0.0 | Mediana del plazo de entrega del vendedor (E, un único vendedor)
+    MEASURE '_Measures'[Seller Median Delivery Days (E)] =
+        CALCULATE (
+            MEDIAN ( fact_orders[delivery_time_days] ),
+            TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+            KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+            KEEPFILTERS ( fact_orders[in_population_e] = 1 )
+        )
+
+    // 04 Products & Sellers | 0 | 1 si el vendedor tiene al menos 50 pedidos en el denominador de su tasa de retraso (umbral aprobado)
+    MEASURE '_Measures'[Seller Meets Punctuality Threshold] =
+        IF ( [Seller Deliveries (G', Single Seller)] >= 50, 1, 0 )
+
+    // 04 Products & Sellers | 0 | 1 si el vendedor tiene al menos 50 valoraciones en el denominador de su nota media (umbral aprobado)
+    MEASURE '_Measures'[Seller Meets Satisfaction Threshold] =
+        IF ( [Seller Reviews (Single Seller)] >= 50, 1, 0 )
+
+    // =========================================================================
+    // 05 Logistics (puntualidad sobre G'; duraciones sobre E; días naturales, D4)
+    // =========================================================================
+
+    // 05 Logistics | #,0 | Pedidos de G' (denominador de la puntualidad)
+    MEASURE '_Measures'[Deliveries (G')] =
+        CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 ) )
+
+    // 05 Logistics | #,0 | Entregas tardías de G' (numerador)
+    MEASURE '_Measures'[Late Deliveries (G')] =
+        CALCULATE ( SUM ( fact_orders[is_late_delivery] ), KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 ) )
+
+    // 05 Logistics | #,0 | Entregas puntuales de G'
+    MEASURE '_Measures'[On-Time Deliveries (G')] =
+        [Deliveries (G')] - [Late Deliveries (G')]
+
+    // 05 Logistics | 0.00% | Delay Rate = tardías / entregas de G' (6,78 % en el histórico)
+    MEASURE '_Measures'[Delay Rate] =
+        DIVIDE ( [Late Deliveries (G')], [Deliveries (G')] )
+
+    // 05 Logistics | 0.00% | Límite inferior de Wilson al 95 % de la Delay Rate (6,62 % en el histórico)
+    MEASURE '_Measures'[Delay Rate CI Low] =
+        VAR N = [Deliveries (G')]
+        VAR P = DIVIDE ( [Late Deliveries (G')], N )
+        VAR Z = 1.96
+        VAR Denominator = 1 + Z ^ 2 / N
+        VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+        VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+        RETURN IF ( N > 0, Centre - HalfWidth )
+
+    // 05 Logistics | 0.00% | Límite superior de Wilson al 95 % de la Delay Rate (6,94 % en el histórico)
+    MEASURE '_Measures'[Delay Rate CI High] =
+        VAR N = [Deliveries (G')]
+        VAR P = DIVIDE ( [Late Deliveries (G')], N )
+        VAR Z = 1.96
+        VAR Denominator = 1 + Z ^ 2 / N
+        VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+        VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+        RETURN IF ( N > 0, Centre + HalfWidth )
+
+    // 05 Logistics | 0.00% | On-Time Delivery Rate = puntuales / entregas de G' (93,22 % en el histórico)
+    MEASURE '_Measures'[On-Time Delivery Rate] =
+        DIVIDE ( [On-Time Deliveries (G')], [Deliveries (G')] )
+
+    // 05 Logistics | 0.00% | Límite inferior de Wilson de la puntualidad = 1 − límite superior de la Delay Rate (93,06 %)
+    MEASURE '_Measures'[On-Time Delivery Rate CI Low] =
+        VAR Upper = [Delay Rate CI High]
+        RETURN IF ( NOT ISBLANK ( Upper ), 1 - Upper )
+
+    // 05 Logistics | 0.00% | Límite superior de Wilson de la puntualidad = 1 − límite inferior de la Delay Rate (93,38 %)
+    MEASURE '_Measures'[On-Time Delivery Rate CI High] =
+        VAR Lower = [Delay Rate CI Low]
+        RETURN IF ( NOT ISBLANK ( Lower ), 1 - Lower )
+
+    // 05 Logistics | 0.00% | Sensibilidad: tardías / entregas de G (6,85 % en el histórico)
+    MEASURE '_Measures'[Delay Rate (G Sensitivity)] =
+        DIVIDE (
+            CALCULATE ( SUM ( fact_orders[is_late_delivery] ), KEEPFILTERS ( fact_orders[in_population_g] = 1 ) ),
+            CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[in_population_g] = 1 ) )
+        )
+
+    // 05 Logistics | #,0 | Pedidos de E (base de las duraciones)
+    MEASURE '_Measures'[Orders (E)] =
+        CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+
+    // 05 Logistics | 0.0 | Mediana de delivery_time_days en E (10 días en el histórico)
+    MEASURE '_Measures'[Median Delivery Time (E)] =
+        CALCULATE ( MEDIAN ( fact_orders[delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+
+    // 05 Logistics | 0.00 | Media de delivery_time_days en E (12,32 días en el histórico)
+    MEASURE '_Measures'[Avg Delivery Time (E)] =
+        CALCULATE ( AVERAGE ( fact_orders[delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+
+    // 05 Logistics | 0.0 | Mediana del plazo prometido en E (24 días en el histórico)
+    MEASURE '_Measures'[Median Estimated Delivery Time (E)] =
+        CALCULATE ( MEDIAN ( fact_orders[estimated_delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+
+    // 05 Logistics | 0.00 | Media del plazo prometido en E
+    MEASURE '_Measures'[Avg Estimated Delivery Time (E)] =
+        CALCULATE ( AVERAGE ( fact_orders[estimated_delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+
+    // 05 Logistics | #,0 | Pedidos delivered con un único vendedor (base del flete por ruta y ámbito: 95.203)
+    MEASURE '_Measures'[Delivered Orders (Single Seller)] =
+        CALCULATE (
+            COUNTROWS ( fact_orders ),
+            KEEPFILTERS ( fact_orders[order_status] = "delivered" ),
+            KEEPFILTERS ( fact_orders[is_single_seller] = 1 )
+        )
+
+    // 05 Logistics | "R$ "#,0.00 | Freight Revenue / pedidos delivered con un único vendedor (26,55 entre estados, 15,19 mismo estado)
+    MEASURE '_Measures'[Avg Order Freight (Single Seller)] =
+        DIVIDE (
+            CONVERT ( CALCULATE ( [Freight Revenue], KEEPFILTERS ( fact_orders[is_single_seller] = 1 ) ), DOUBLE ),
+            [Delivered Orders (Single Seller)]
+        )
+
+    // 05 Logistics | #,0 | Pedidos de G' con un único vendedor (denominador por ámbito y distancia: 95.132)
+    MEASURE '_Measures'[Deliveries (G', Single Seller)] =
+        CALCULATE ( [Deliveries (G')], KEEPFILTERS ( fact_orders[is_single_seller] = 1 ) )
+
+    // 05 Logistics | #,0 | Entregas tardías de G' con un único vendedor (6.520)
+    MEASURE '_Measures'[Late Deliveries (G', Single Seller)] =
+        CALCULATE ( [Late Deliveries (G')], KEEPFILTERS ( fact_orders[is_single_seller] = 1 ) )
+
+    // 05 Logistics | 0.00% | Delay Rate de G' con un único vendedor (por shipping_scope o distance_band)
+    MEASURE '_Measures'[Delay Rate (Single Seller)] =
+        DIVIDE ( [Late Deliveries (G', Single Seller)], [Deliveries (G', Single Seller)] )
+
+    // 05 Logistics | #,0 | Pedidos de G' con un único vendedor y sin distancia (471: sin las 4 coordenadas; fuera de los tramos)
+    MEASURE '_Measures'[Deliveries without Distance (G', Single Seller)] =
+        CALCULATE ( [Deliveries (G', Single Seller)], KEEPFILTERS ( ISBLANK ( fact_orders[distance_km] ) ) )
+
+    // =========================================================================
+    // 06 Payments (payment_value describe cómo se paga; nunca son ventas)
+    // =========================================================================
+
+    // 06 Payments | #,0 | Registros de pago
+    MEASURE '_Measures'[Payment Records] =
+        COUNTROWS ( fact_payments )
+
+    // 06 Payments | "R$ "#,0.00 | Suma de payment_value (no es una métrica de ventas)
+    MEASURE '_Measures'[Payment Value] =
+        SUM ( fact_payments[payment_value] )
+
+    // 06 Payments | #,0 | Pedidos con algún registro del método en contexto (un pedido con dos métodos cuenta en ambos)
+    MEASURE '_Measures'[Orders with Payments] =
+        DISTINCTCOUNT ( fact_payments[order_id] )
+
+    // 06 Payments | 0.00% | Payment Value del método / de los métodos seleccionados
+    MEASURE '_Measures'[Payment Value Share] =
+        DIVIDE ( [Payment Value], CALCULATE ( [Payment Value], ALLSELECTED ( fact_payments[payment_type] ) ) )
+
+    // 06 Payments | 0.00% | Pedidos que usan el método / pedidos con algún pago
+    MEASURE '_Measures'[Orders Using Method Share] =
+        DIVIDE ( [Orders with Payments], CALCULATE ( [Orders with Payments], ALLSELECTED ( fact_payments[payment_type] ) ) )
+
+    // 06 Payments | #,0 | Registros con tarjeta de crédito y cuotas válidas (base del análisis de cuotas: 76.793)
+    MEASURE '_Measures'[Card Payments (Valid Installments)] =
+        CALCULATE (
+            COUNTROWS ( fact_payments ),
+            KEEPFILTERS ( fact_payments[payment_type] = "credit_card" ),
+            KEEPFILTERS ( fact_payments[has_invalid_installments] = 0 )
+        )
+
+    // 06 Payments | #,0 | Pagos con tarjeta a plazos (más de 1 cuota)
+    MEASURE '_Measures'[Installment Payments] =
+        CALCULATE ( [Card Payments (Valid Installments)], KEEPFILTERS ( fact_payments[payment_installments] > 1 ) )
+
+    // 06 Payments | 0.00% | Installment Payments / Card Payments (Valid Installments) (66,85 % en el histórico)
+    MEASURE '_Measures'[Installment Rate] =
+        DIVIDE ( [Installment Payments], [Card Payments (Valid Installments)] )
+
+    // 06 Payments | 0.00 | Media de cuotas de los pagos con tarjeta válidos (3,51)
+    MEASURE '_Measures'[Avg Installments] =
+        CALCULATE (
+            AVERAGE ( fact_payments[payment_installments] ),
+            KEEPFILTERS ( fact_payments[payment_type] = "credit_card" ),
+            KEEPFILTERS ( fact_payments[has_invalid_installments] = 0 )
+        )
+
+    // 06 Payments | 0.00% | Distribución de cuotas: pagos del grupo / pagos con tarjeta válidos seleccionados
+    MEASURE '_Measures'[Card Payments Share] =
+        DIVIDE (
+            [Card Payments (Valid Installments)],
+            CALCULATE ( [Card Payments (Valid Installments)], ALLSELECTED ( fact_payments[installments_group] ) )
+        )
+
+    // =========================================================================
+    // 07 Satisfaction (última valoración de cada pedido, D5)
+    // =========================================================================
+
+    // 07 Satisfaction | #,0 | Valoraciones más recientes (98.673 en el histórico)
+    MEASURE '_Measures'[Reviews (Latest)] =
+        CALCULATE ( COUNTROWS ( fact_reviews ), KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ) )
+
+    // 07 Satisfaction | 0.00 | Nota media de la última valoración (4,09 en el histórico)
+    MEASURE '_Measures'[Avg Review Score] =
+        CALCULATE ( AVERAGE ( fact_reviews[review_score] ), KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ) )
+
+    // 07 Satisfaction | 0.0 | Mediana de la última valoración
+    MEASURE '_Measures'[Median Review Score] =
+        CALCULATE ( MEDIAN ( fact_reviews[review_score] ), KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ) )
+
+    // 07 Satisfaction | 0.00% | Valoraciones de 1 estrella / valoraciones
+    MEASURE '_Measures'[1-Star Review Share] =
+        DIVIDE ( CALCULATE ( [Reviews (Latest)], KEEPFILTERS ( fact_reviews[review_score] = 1 ) ), [Reviews (Latest)] )
+
+    // 07 Satisfaction | 0.00% | Valoraciones de 5 estrellas / valoraciones
+    MEASURE '_Measures'[5-Star Review Share] =
+        DIVIDE ( CALCULATE ( [Reviews (Latest)], KEEPFILTERS ( fact_reviews[review_score] = 5 ) ), [Reviews (Latest)] )
+
+    // 07 Satisfaction | 0.00% | Valoraciones de la nota / valoraciones seleccionadas (distribución)
+    MEASURE '_Measures'[Review Share] =
+        DIVIDE ( [Reviews (Latest)], CALCULATE ( [Reviews (Latest)], ALLSELECTED ( fact_reviews[review_score] ) ) )
+
+EVALUATE
+ROW ( "Measures defined", "Pulsa Update model with changes para añadirlas a '_Measures'" )

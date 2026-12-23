@@ -1,0 +1,40 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	discourageImplicitMeasures
+	sourceQueryCulture: en-US
+
+queryGroup Parameters
+
+queryGroup Dimensions
+
+queryGroup Facts
+
+queryGroup 'Marts (full period)'
+
+queryGroup 'Validation marts'
+
+queryGroup Auxiliary
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_QueryOrder = ["ExportsFolder", "dim_date", "dim_customer_person", "dim_seller", "dim_product", "fact_orders", "fact_order_items", "fact_payments", "fact_reviews", "mart_cohort_retention", "mart_route_logistics", "mart_logistics_populations", "mart_seller_performance", "mart_monthly_kpis", "mart_category_performance", "mart_satisfaction_by_delivery", "order_value_bands"]
+
+ref table dim_date
+ref table dim_customer_person
+ref table dim_seller
+ref table dim_product
+ref table fact_orders
+ref table fact_order_items
+ref table fact_payments
+ref table fact_reviews
+ref table mart_cohort_retention
+ref table mart_route_logistics
+ref table mart_logistics_populations
+ref table mart_seller_performance
+ref table mart_monthly_kpis
+ref table mart_category_performance
+ref table mart_satisfaction_by_delivery
+ref table order_value_bands
+ref table _Measures
+

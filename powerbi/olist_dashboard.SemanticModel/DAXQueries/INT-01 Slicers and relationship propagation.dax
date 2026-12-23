@@ -1,0 +1,49 @@
+// -----------------------------------------------------------------------------
+// INT-01. Segmentadores y propagación por las relaciones (pagos y cabecera no se atribuyen
+// por categoría ni por vendedor)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR TrendLabel = "Trend window (Jan 2017 – Aug 2018)"
+VAR SellerId = "001cca7ae9ae17fb1caed9dfb1094831"
+VAR CategoryName = "health_beauty"
+VAR Checks =
+    UNION (
+        ROW ( "check", "Analysis Period = trend window: delivered orders (VAL-02)", "expected", 96211,
+              "actual", CALCULATE ( [Delivered Orders], dim_date[analysis_period] = TrendLabel ), "tolerance", 0 ),
+        ROW ( "check", "Trend visual filter keeps 20 months", "expected", 20,
+              "actual", COUNTROWS ( CALCULATETABLE ( VALUES ( dim_date[year_month] ), dim_date[is_in_trend_period] = 1 ) ), "tolerance", 0 ),
+        ROW ( "check", "Trend window starts in 2017-01 (1 = yes)", "expected", 1,
+              "actual", IF ( CALCULATE ( MIN ( dim_date[year_month] ), dim_date[is_in_trend_period] = 1 ) = "2017-01", 1, 0 ), "tolerance", 0 ),
+        ROW ( "check", "Trend window ends in 2018-08 (1 = yes)", "expected", 1,
+              "actual", IF ( CALCULATE ( MAX ( dim_date[year_month] ), dim_date[is_in_trend_period] = 1 ) = "2018-08", 1, 0 ), "tolerance", 0 ),
+        ROW ( "check", "Year-Month = 2017-11: orders equal mart_monthly_kpis",
+              "expected", LOOKUPVALUE ( mart_monthly_kpis[orders], mart_monthly_kpis[year_month], "2017-11" ),
+              "actual", CALCULATE ( [Total Orders], dim_date[year_month] = "2017-11" ), "tolerance", 0 ),
+        ROW ( "check", "Customer State = SP filters payments through R4",
+              "expected", SUMX ( FILTER ( fact_payments, RELATED ( fact_orders[customer_state] ) = "SP" ), fact_payments[payment_value] ),
+              "actual", CALCULATE ( [Payment Value], fact_orders[customer_state] = "SP" ), "tolerance", 0.005 ),
+        ROW ( "check", "Customer State = SP filters latest reviews through R5",
+              "expected", COUNTROWS ( FILTER ( fact_reviews, fact_reviews[is_latest_review] = 1 && RELATED ( fact_orders[customer_state] ) = "SP" ) ),
+              "actual", CALCULATE ( [Reviews (Latest)], fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "Category filters items: product revenue equals mart_category_performance",
+              "expected", LOOKUPVALUE ( mart_category_performance[product_revenue], mart_category_performance[category_label], CategoryName ),
+              "actual", CALCULATE ( [Product Revenue], dim_product[category_label] = CategoryName ), "tolerance", 0.005 ),
+        ROW ( "check", "Category does not filter order headers (Total Orders unchanged)", "expected", [Total Orders],
+              "actual", CALCULATE ( [Total Orders], dim_product[category_label] = CategoryName ), "tolerance", 0 ),
+        ROW ( "check", "Category does not filter payments (Payment Value unchanged)", "expected", [Payment Value],
+              "actual", CALCULATE ( [Payment Value], dim_product[category_label] = CategoryName ), "tolerance", 0.005 ),
+        ROW ( "check", "Category does not filter order-level punctuality (Delay Rate unchanged)", "expected", [Delay Rate],
+              "actual", CALCULATE ( [Delay Rate], dim_product[category_label] = CategoryName ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Seller filters seller revenue: equals mart_seller_performance",
+              "expected", LOOKUPVALUE ( mart_seller_performance[product_revenue], mart_seller_performance[seller_id], SellerId ),
+              "actual", CALCULATE ( [Product Revenue], dim_seller[seller_id] = SellerId ), "tolerance", 0.005 ),
+        ROW ( "check", "Seller filters seller punctuality base: equals mart_seller_performance",
+              "expected", LOOKUPVALUE ( mart_seller_performance[single_seller_orders_g_prime], mart_seller_performance[seller_id], SellerId ),
+              "actual", CALCULATE ( [Seller Deliveries (G', Single Seller)], dim_seller[seller_id] = SellerId ), "tolerance", 0 ),
+        ROW ( "check", "Seller does not filter order headers (Total Orders unchanged)", "expected", [Total Orders],
+              "actual", CALCULATE ( [Total Orders], dim_seller[seller_id] = SellerId ), "tolerance", 0 ),
+        ROW ( "check", "Seller does not filter payments (Payment Value unchanged)", "expected", [Payment Value],
+              "actual", CALCULATE ( [Payment Value], dim_seller[seller_id] = SellerId ), "tolerance", 0.005 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )

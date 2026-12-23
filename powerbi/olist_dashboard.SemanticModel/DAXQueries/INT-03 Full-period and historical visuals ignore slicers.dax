@@ -1,0 +1,29 @@
+// -----------------------------------------------------------------------------
+// INT-03. Visuales de periodo completo y KPI históricos: no cambian con los segmentadores
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR TrendLabel = "Trend window (Jan 2017 – Aug 2018)"
+VAR Checks =
+    UNION (
+        ROW ( "check", "Cohort mart (cohort customers) ignores period, state and category", "expected", SUM ( mart_cohort_retention[cohort_size] ),
+              "actual", CALCULATE ( SUM ( mart_cohort_retention[cohort_size] ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP", dim_product[category_label] = "health_beauty" ), "tolerance", 0 ),
+        ROW ( "check", "Route mart (delivered orders) ignores period and state", "expected", SUM ( mart_route_logistics[delivered_orders] ),
+              "actual", CALCULATE ( SUM ( mart_route_logistics[delivered_orders] ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "Population mart ignores period and state", "expected", SUM ( mart_logistics_populations[delivered_orders] ),
+              "actual", CALCULATE ( SUM ( mart_logistics_populations[delivered_orders] ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP" ), "tolerance", 0 ),
+        ROW ( "check", "Seller mart (Pareto curve) ignores period, state and category", "expected", COUNTROWS ( mart_seller_performance ),
+              "actual", CALCULATE ( COUNTROWS ( mart_seller_performance ), dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP", dim_product[category_label] = "health_beauty" ), "tolerance", 0 ),
+        ROW ( "check", "Historical Repeat Customer Rate ignores slicers", "expected", DIVIDE ( 2801, 93358 ),
+              "actual", CALCULATE ( [Historical Repeat Customer Rate], dim_date[analysis_period] = TrendLabel,
+                                    fact_orders[customer_state] = "SP" ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Historical Same-Day Repeat Share ignores slicers", "expected", DIVIDE ( 829, 2801 ),
+              "actual", CALCULATE ( [Historical Same-Day Repeat Share], dim_date[year_month] = "2018-01" ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Jan–Aug comparison ignores date slicers (GSV YoY Growth)", "expected", 1.43358260,
+              "actual", CALCULATE ( [GSV YoY Growth Jan-Aug], dim_date[year_month] = "2017-03" ), "tolerance", 0.0000001 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )

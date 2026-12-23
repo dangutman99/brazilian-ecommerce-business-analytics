@@ -1,0 +1,330 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "p5_population_table",
+  "position": {
+    "x": 16,
+    "y": 550,
+    "z": 1000,
+    "width": 470,
+    "height": 138,
+    "tabOrder": 1500
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "population_order"
+                }
+              },
+              "queryRef": "mart_logistics_populations.population_order",
+              "nativeQueryRef": "population_order",
+              "displayName": "#"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "population"
+                }
+              },
+              "queryRef": "mart_logistics_populations.population",
+              "nativeQueryRef": "population",
+              "displayName": "Population"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "population_use"
+                }
+              },
+              "queryRef": "mart_logistics_populations.population_use",
+              "nativeQueryRef": "population_use",
+              "displayName": "Use"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "late_orders"
+                }
+              },
+              "queryRef": "mart_logistics_populations.late_orders",
+              "nativeQueryRef": "late_orders",
+              "displayName": "Late"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "delivered_orders"
+                }
+              },
+              "queryRef": "mart_logistics_populations.delivered_orders",
+              "nativeQueryRef": "delivered_orders",
+              "displayName": "Deliveries"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "late_rate_pct"
+                }
+              },
+              "queryRef": "mart_logistics_populations.late_rate_pct",
+              "nativeQueryRef": "late_rate_pct",
+              "displayName": "Late %"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "ci95_low_pct"
+                }
+              },
+              "queryRef": "mart_logistics_populations.ci95_low_pct",
+              "nativeQueryRef": "ci95_low_pct",
+              "displayName": "CI low %"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "mart_logistics_populations"
+                    }
+                  },
+                  "Property": "ci95_high_pct"
+                }
+              },
+              "queryRef": "mart_logistics_populations.ci95_high_pct",
+              "nativeQueryRef": "ci95_high_pct",
+              "displayName": "CI high %"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "mart_logistics_populations"
+                  }
+                },
+                "Property": "population_order"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": true
+      }
+    },
+    "objects": {
+      "columnHeaders": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "8D"
+                }
+              }
+            },
+            "wordWrap": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "autoSizeColumnWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "values": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "8D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "total": [
+        {
+          "properties": {
+            "totals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Population Sensitivity (Full period · not affected by slicers)'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "11D"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1F3A5F'"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "padding": [
+        {
+          "properties": {
+            "top": {
+              "expr": {
+                "Literal": {
+                  "Value": "6D"
+                }
+              }
+            },
+            "bottom": {
+              "expr": {
+                "Literal": {
+                  "Value": "6D"
+                }
+              }
+            },
+            "left": {
+              "expr": {
+                "Literal": {
+                  "Value": "10D"
+                }
+              }
+            },
+            "right": {
+              "expr": {
+                "Literal": {
+                  "Value": "10D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "subTitle": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "altText": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Delay rate under the four logistics populations; the main result uses population G prime.'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "visualTooltip": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

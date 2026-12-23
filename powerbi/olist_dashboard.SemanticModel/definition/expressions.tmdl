@@ -1,0 +1,5 @@
+expression ExportsFolder = "C:\set-by-open_dashboard\data\analytics\exports" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = true]
+	queryGroup: Parameters
+
+	annotation PBI_ResultType = Text
+

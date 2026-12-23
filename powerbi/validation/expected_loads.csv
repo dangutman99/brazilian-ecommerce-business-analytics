@@ -1,0 +1,18 @@
+table,source_file,expected_rows,role
+dim_date,dim_date.csv,800,Dimension (date table)
+dim_customer_person,dim_customer_person.csv,96096,Dimension
+dim_seller,dim_seller.csv,3095,Dimension
+dim_product,dim_product.csv,32951,Dimension
+fact_orders,fact_orders.csv,99441,Fact (order header)
+fact_order_items,fact_order_items.csv,112650,Fact
+fact_payments,fact_payments.csv,103886,Fact
+fact_reviews,fact_reviews.csv,99224,Fact
+mart_cohort_retention,mart_cohort_retention.csv,278,Mart (full period)
+mart_route_logistics,mart_route_logistics.csv,408,Mart (full period)
+mart_logistics_populations,mart_logistics_populations.csv,4,Mart (full period)
+mart_seller_performance,mart_seller_performance.csv,2970,Mart (full period)
+mart_monthly_kpis,mart_monthly_kpis.csv,20,Validation mart (hidden)
+mart_category_performance,mart_category_performance.csv,74,Validation mart (hidden)
+mart_satisfaction_by_delivery,mart_satisfaction_by_delivery.csv,12,Validation mart (hidden)
+order_value_bands,,6,Auxiliary (static table in Power Query)
+_Measures,,1,Measures table (calculated)

@@ -1,0 +1,27 @@
+// -----------------------------------------------------------------------------
+// VAL-07. Tramos de distancia (G' con un único vendedor y con distancia)
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Expected =
+    DATATABLE (
+        "band", INTEGER, "expected_late", INTEGER, "expected_deliveries", INTEGER, "expected_median_e", DOUBLE,
+        { { 1, 518, 11602, 5 }, { 2, 597, 12719, 7 }, { 3, 1934, 29772, 10 }, { 4, 1830, 25385, 12 }, { 5, 923, 9610, 15 }, { 6, 673, 5573, 18 } }
+    )
+VAR Actual =
+    ADDCOLUMNS (
+        Expected,
+        "actual_late",
+            VAR CurrentBand = [band]
+            RETURN CALCULATE ( [Late Deliveries (G', Single Seller)], fact_orders[distance_band_order] = CurrentBand ),
+        "actual_deliveries",
+            VAR CurrentBand = [band]
+            RETURN CALCULATE ( [Deliveries (G', Single Seller)], fact_orders[distance_band_order] = CurrentBand ),
+        "actual_median_e",
+            VAR CurrentBand = [band]
+            RETURN CALCULATE ( [Median Delivery Time (E)], fact_orders[distance_band_order] = CurrentBand, fact_orders[is_single_seller] = 1 )
+    )
+RETURN
+    ADDCOLUMNS (
+        Actual,
+        "ok", [actual_late] = [expected_late] && [actual_deliveries] = [expected_deliveries] && [actual_median_e] = [expected_median_e]
+    )

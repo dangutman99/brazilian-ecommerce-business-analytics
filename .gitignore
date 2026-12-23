@@ -1,0 +1,72 @@
+# ==========================================================
+# Datos
+# Los datos originales (Kaggle) y los procesados NO se suben a GitHub.
+# Se conservan las carpetas mediante archivos .gitkeep.
+# ==========================================================
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+*.csv
+*.parquet
+*.xlsx
+*.zip
+# Base de datos SQLite generada en la Fase 5 (se reconstruye con src/sql_database.py)
+*.db
+*.sqlite
+*.sqlite3
+# Metadatos de validación del dashboard (no son datos): filas esperadas por tabla,
+# que lee powerbi/tools/open_dashboard.ps1. Se publica pese a la regla *.csv.
+!powerbi/validation/expected_loads.csv
+
+# ==========================================================
+# Entorno virtual
+# ==========================================================
+.venv/
+venv/
+env/
+
+# ==========================================================
+# Python
+# ==========================================================
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.pytest_cache/
+
+# ==========================================================
+# Jupyter Notebook
+# ==========================================================
+.ipynb_checkpoints/
+
+# ==========================================================
+# Power BI (archivos temporales y de copia de seguridad)
+# ==========================================================
+*.pbix.bak
+~$*
+# Proyecto PBIP (Fase 6): caché de datos del modelo y configuración local de cada
+# usuario y equipo. Se regeneran al abrir el proyecto; ver powerbi/README.md.
+**/.pbi/localSettings.json
+**/.pbi/cache.abf
+
+# ==========================================================
+# Editores e IDEs
+# ==========================================================
+.vscode/
+.idea/
+
+# ==========================================================
+# Sistema operativo
+# ==========================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# ==========================================================
+# Otros
+# ==========================================================
+*.log
+*.tmp
+.env

@@ -1,0 +1,858 @@
+table _Measures
+
+	measure 'Product Revenue' = CALCULATE ( SUM ( fact_order_items[price] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+		formatString: "R$ "#,0.00
+		displayFolder: 01 Commercial
+
+	measure 'Freight Revenue' = CALCULATE ( SUM ( fact_order_items[freight_value] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+		formatString: "R$ "#,0.00
+		displayFolder: 01 Commercial
+
+	measure 'Gross Sales Value' = [Product Revenue] + [Freight Revenue]
+		formatString: "R$ "#,0.00
+		displayFolder: 01 Commercial
+
+	measure 'Delivered Orders' = CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+		formatString: #,0
+		displayFolder: 01 Commercial
+
+	measure 'Delivered Orders (Item Context)' = CALCULATE ( DISTINCTCOUNT ( fact_order_items[order_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+		formatString: #,0
+		displayFolder: 01 Commercial
+
+	measure 'Product AOV' = DIVIDE ( CONVERT ( [Product Revenue], DOUBLE ), [Delivered Orders] )
+		formatString: "R$ "#,0.00
+		displayFolder: 01 Commercial
+
+	measure 'Total AOV' = DIVIDE ( CONVERT ( [Gross Sales Value], DOUBLE ), [Delivered Orders] )
+		formatString: "R$ "#,0.00
+		displayFolder: 01 Commercial
+
+	measure 'Freight Share of GSV' = DIVIDE ( [Freight Revenue], [Gross Sales Value] )
+		formatString: 0.00%
+		displayFolder: 01 Commercial
+
+	measure 'Items Sold' = CALCULATE ( COUNTROWS ( fact_order_items ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+		formatString: #,0
+		displayFolder: 01 Commercial
+
+	measure 'Avg Item Price' = DIVIDE ( CONVERT ( [Product Revenue], DOUBLE ), [Items Sold] )
+		formatString: "R$ "#,0.00
+		displayFolder: 01 Commercial
+
+	measure 'Total Orders' = COUNTROWS ( fact_orders )
+		formatString: #,0
+		displayFolder: 01 Commercial
+
+	measure 'Delivered Orders Share' = DIVIDE ( [Delivered Orders], [Total Orders] )
+		formatString: 0.00%
+		displayFolder: 01 Commercial
+
+	measure 'Canceled or Unavailable Orders' = CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[order_status] IN { "canceled", "unavailable" } ) )
+		formatString: #,0
+		displayFolder: 01 Commercial
+
+	measure 'Orders Share by Status Group' = DIVIDE ( [Total Orders], CALCULATE ( [Total Orders], ALLSELECTED ( fact_orders[status_group] ), ALLSELECTED ( fact_orders[order_status] ) ) )
+		formatString: 0.00%
+		displayFolder: 01 Commercial
+
+	measure 'Delivered Orders in Value Band' =
+			VAR LowerBound = SELECTEDVALUE ( order_value_bands[lower_bound] )
+			VAR UpperBound = SELECTEDVALUE ( order_value_bands[upper_bound] )
+			VAR OrdersInContext =
+			    CALCULATETABLE ( VALUES ( fact_orders[order_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+			RETURN
+			    IF (
+			        HASONEVALUE ( order_value_bands[band_order] ),
+			        COUNTROWS (
+			            FILTER (
+			                OrdersInContext,
+			                VAR OrderValue = [Gross Sales Value]
+			                RETURN OrderValue > LowerBound && ( ISBLANK ( UpperBound ) || OrderValue <= UpperBound )
+			            )
+			        ),
+			        [Delivered Orders]
+			    )
+		formatString: #,0
+		displayFolder: 01 Commercial
+
+	measure 'GSV in Value Band' =
+			VAR LowerBound = SELECTEDVALUE ( order_value_bands[lower_bound] )
+			VAR UpperBound = SELECTEDVALUE ( order_value_bands[upper_bound] )
+			VAR OrdersInContext =
+			    CALCULATETABLE ( VALUES ( fact_orders[order_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+			RETURN
+			    IF (
+			        HASONEVALUE ( order_value_bands[band_order] ),
+			        SUMX (
+			            FILTER (
+			                ADDCOLUMNS ( OrdersInContext, "@OrderValue", [Gross Sales Value] ),
+			                [@OrderValue] > LowerBound && ( ISBLANK ( UpperBound ) || [@OrderValue] <= UpperBound )
+			            ),
+			            [@OrderValue]
+			        ),
+			        [Gross Sales Value]
+			    )
+		formatString: "R$ "#,0.00
+		displayFolder: 01 Commercial
+
+	measure 'GSV Previous Month' =
+			VAR CurrentInTrend = MIN ( dim_date[is_in_trend_period] )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_date[year_month] ) && CurrentInTrend = 1,
+			        CALCULATE (
+			            [Gross Sales Value],
+			            DATEADD ( dim_date[date_key], -1, MONTH ),
+			            dim_date[is_in_trend_period] = 1
+			        )
+			    )
+		formatString: "R$ "#,0.00
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV MoM Growth' =
+			VAR PreviousValue = [GSV Previous Month]
+			RETURN IF ( NOT ISBLANK ( PreviousValue ), DIVIDE ( [Gross Sales Value] - PreviousValue, PreviousValue ) )
+		formatString: 0.00%
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV 3M Moving Average' =
+			VAR FirstDay = MIN ( dim_date[date_key] )
+			VAR LastDay = MAX ( dim_date[date_key] )
+			VAR Window = DATESBETWEEN ( dim_date[date_key], EDATE ( FirstDay, -2 ), LastDay )
+			VAR MonthsInTrend =
+			    CALCULATE ( DISTINCTCOUNT ( dim_date[year_month] ), Window, dim_date[is_in_trend_period] = 1 )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_date[year_month] ) && MonthsInTrend = 3,
+			        DIVIDE ( CONVERT ( CALCULATE ( [Gross Sales Value], Window ), DOUBLE ), 3 )
+			    )
+		formatString: "R$ "#,0.00
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV Cumulative (Trend Window)' =
+			VAR LastDay = MAX ( dim_date[date_key] )
+			RETURN
+			    CALCULATE (
+			        [Gross Sales Value],
+			        FILTER ( ALL ( dim_date ), dim_date[date_key] <= LastDay && dim_date[is_in_trend_period] = 1 )
+			    )
+		formatString: "R$ "#,0.00
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV Same Month Last Year' =
+			VAR CurrentInTrend = MIN ( dim_date[is_in_trend_period] )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_date[year_month] ) && CurrentInTrend = 1,
+			        CALCULATE ( [Gross Sales Value], SAMEPERIODLASTYEAR ( dim_date[date_key] ), dim_date[is_in_trend_period] = 1 )
+			    )
+		formatString: "R$ "#,0.00
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV YoY Growth' =
+			VAR PreviousValue = [GSV Same Month Last Year]
+			RETURN IF ( NOT ISBLANK ( PreviousValue ), DIVIDE ( [Gross Sales Value] - PreviousValue, PreviousValue ) )
+		formatString: 0.00%
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV Jan-Aug 2017' = CALCULATE ( [Gross Sales Value], REMOVEFILTERS ( dim_date ), dim_date[year] = 2017, dim_date[month] <= 8 )
+		formatString: "R$ "#,0.00
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV Jan-Aug 2018' = CALCULATE ( [Gross Sales Value], REMOVEFILTERS ( dim_date ), dim_date[year] = 2018, dim_date[month] <= 8 )
+		formatString: "R$ "#,0.00
+		displayFolder: 02 Trends & Growth
+
+	measure 'GSV YoY Growth Jan-Aug' = DIVIDE ( [GSV Jan-Aug 2018] - [GSV Jan-Aug 2017], [GSV Jan-Aug 2017] )
+		formatString: 0.00%
+		displayFolder: 02 Trends & Growth
+
+	measure 'Orders YoY Growth Jan-Aug' =
+			VAR Orders2017 = CALCULATE ( [Total Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2017, dim_date[month] <= 8 )
+			VAR Orders2018 = CALCULATE ( [Total Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2018, dim_date[month] <= 8 )
+			RETURN DIVIDE ( Orders2018 - Orders2017, Orders2017 )
+		formatString: 0.00%
+		displayFolder: 02 Trends & Growth
+
+	measure 'Delivered Orders YoY Growth Jan-Aug' =
+			VAR Orders2017 = CALCULATE ( [Delivered Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2017, dim_date[month] <= 8 )
+			VAR Orders2018 = CALCULATE ( [Delivered Orders], REMOVEFILTERS ( dim_date ), dim_date[year] = 2018, dim_date[month] <= 8 )
+			RETURN DIVIDE ( Orders2018 - Orders2017, Orders2017 )
+		formatString: 0.00%
+		displayFolder: 02 Trends & Growth
+
+	measure 'Selected Period Label' =
+			VAR FirstDay = CALCULATE ( MIN ( fact_orders[purchase_date_key] ) )
+			VAR LastDay = CALCULATE ( MAX ( fact_orders[purchase_date_key] ) )
+			RETURN IF ( NOT ISBLANK ( FirstDay ), FORMAT ( FirstDay, "mmm yyyy" ) & " – " & FORMAT ( LastDay, "mmm yyyy" ) )
+		displayFolder: 02 Trends & Growth
+
+	measure 'Unique Customers' = CALCULATE ( DISTINCTCOUNT ( fact_orders[customer_unique_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'New Customers' =
+			SUMX (
+			    VALUES ( dim_date[year_month] ),
+			    VAR CurrentMonth = dim_date[year_month]
+			    RETURN
+			        CALCULATE (
+			            DISTINCTCOUNT ( fact_orders[customer_unique_id] ),
+			            KEEPFILTERS ( fact_orders[order_status] = "delivered" ),
+			            dim_customer_person[cohort_month] = CurrentMonth
+			        )
+			)
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Active Customers (Monthly Sum)' = SUMX ( VALUES ( dim_date[year_month] ), CALCULATE ( [Unique Customers] ) )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Returning Customers' = [Active Customers (Monthly Sum)] - [New Customers]
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Returning Customers Share' = DIVIDE ( [Returning Customers], [Active Customers (Monthly Sum)] )
+		formatString: 0.00%
+		displayFolder: 03 Customers
+
+	measure 'Repeat Customers (Selected Period)' =
+			VAR CustomersInContext =
+			    CALCULATETABLE ( VALUES ( fact_orders[customer_unique_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+			RETURN
+			    COUNTROWS (
+			        FILTER (
+			            CustomersInContext,
+			            CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) ) >= 2
+			        )
+			    )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Repeat Customer Rate (Selected Period)' = DIVIDE ( [Repeat Customers (Selected Period)], [Unique Customers] )
+		formatString: 0.00%
+		displayFolder: 03 Customers
+
+	measure 'Historical Customers with Delivered Orders' = CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[has_delivered_order] = 1 )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Historical Repeat Customers' = CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[is_repeat_customer] = 1 )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Historical Repeat Customer Rate' = DIVIDE ( [Historical Repeat Customers], [Historical Customers with Delivered Orders] )
+		formatString: 0.00%
+		displayFolder: 03 Customers
+
+	measure 'Historical Same-Day Repeat Customers' = CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[is_same_day_repeat] = 1 )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Historical Other-Day Repeat Customers' = CALCULATE ( COUNTROWS ( dim_customer_person ), REMOVEFILTERS (), dim_customer_person[is_other_day_repeat] = 1 )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Historical Same-Day Repeat Share' = DIVIDE ( [Historical Same-Day Repeat Customers], [Historical Repeat Customers] )
+		formatString: 0.00%
+		displayFolder: 03 Customers
+
+	measure 'Historical Median Days to Second Purchase' = CALCULATE ( MEDIAN ( dim_customer_person[days_to_second_purchase] ), REMOVEFILTERS () )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'GSV per Customer' = DIVIDE ( CONVERT ( [Gross Sales Value], DOUBLE ), [Unique Customers] )
+		formatString: "R$ "#,0.00
+		displayFolder: 03 Customers
+
+	measure 'Cohort Customers' = SUM ( mart_cohort_retention[cohort_size] )
+		formatString: #,0
+		displayFolder: 03 Customers
+
+	measure 'Cohort Retention' = DIVIDE ( SUM ( mart_cohort_retention[active_customers] ), SUM ( mart_cohort_retention[cohort_size] ) )
+		formatString: 0.00%
+		displayFolder: 03 Customers
+
+	measure 'Category Revenue Rank' =
+			IF (
+			    HASONEVALUE ( dim_product[category_label] ) && NOT ISBLANK ( [Product Revenue] ),
+			    RANKX ( ALLSELECTED ( dim_product[category_label] ), ROUND ( [Product Revenue], 2 ), , DESC, SKIP )
+			)
+		formatString: 0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Category Revenue Share' = DIVIDE ( [Product Revenue], CALCULATE ( [Product Revenue], ALLSELECTED ( dim_product[category_label] ) ) )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Category Cumulative Revenue Share' =
+			VAR CurrentRevenue = ROUND ( [Product Revenue], 2 )
+			VAR Categories = ADDCOLUMNS ( ALLSELECTED ( dim_product[category_label] ), "@Revenue", [Product Revenue] )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_product[category_label] ) && NOT ISBLANK ( CurrentRevenue ),
+			        DIVIDE (
+			            SUMX ( FILTER ( Categories, ROUND ( [@Revenue], 2 ) >= CurrentRevenue ), [@Revenue] ),
+			            SUMX ( Categories, [@Revenue] )
+			        )
+			    )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Items Sold Share' = DIVIDE ( [Items Sold], CALCULATE ( [Items Sold], ALLSELECTED ( dim_product[category_label] ) ) )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Category Cumulative Revenue Share (All Categories)' =
+			VAR CurrentRevenue = ROUND ( [Product Revenue], 2 )
+			VAR Categories =
+			    CALCULATETABLE (
+			        ADDCOLUMNS ( VALUES ( dim_product[category_label] ), "@Revenue", [Product Revenue] ),
+			        REMOVEFILTERS ( dim_product[category_label] )
+			    )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_product[category_label] ) && NOT ISBLANK ( CurrentRevenue ),
+			        DIVIDE (
+			            SUMX ( FILTER ( Categories, ROUND ( [@Revenue], 2 ) >= CurrentRevenue ), [@Revenue] ),
+			            SUMX ( Categories, [@Revenue] )
+			        )
+			    )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Items Sold Share (All Categories)' = DIVIDE ( [Items Sold], CALCULATE ( [Items Sold], REMOVEFILTERS ( dim_product[category_label] ) ) )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Sellers with Sales' = CALCULATE ( DISTINCTCOUNT ( fact_order_items[seller_id] ), KEEPFILTERS ( fact_orders[order_status] = "delivered" ) )
+		formatString: #,0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Top 10% Sellers Revenue Share' =
+			VAR SellerRevenue =
+			    FILTER ( ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", [Product Revenue] ), NOT ISBLANK ( [@Revenue] ) )
+			VAR TopSellerCount = ROUNDUP ( COUNTROWS ( SellerRevenue ) * 0.10, 0 )
+			VAR TopSellers = TOPN ( TopSellerCount, SellerRevenue, ROUND ( [@Revenue], 2 ), DESC )
+			RETURN DIVIDE ( SUMX ( TopSellers, [@Revenue] ), SUMX ( SellerRevenue, [@Revenue] ) )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Top 20% Sellers Revenue Share' =
+			VAR SellerRevenue =
+			    FILTER ( ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", [Product Revenue] ), NOT ISBLANK ( [@Revenue] ) )
+			VAR TopSellerCount = ROUNDUP ( COUNTROWS ( SellerRevenue ) * 0.20, 0 )
+			VAR TopSellers = TOPN ( TopSellerCount, SellerRevenue, ROUND ( [@Revenue], 2 ), DESC )
+			RETURN DIVIDE ( SUMX ( TopSellers, [@Revenue] ), SUMX ( SellerRevenue, [@Revenue] ) )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Sellers to Reach 80% Revenue' =
+			VAR SellerRevenue =
+			    ADDCOLUMNS (
+			        FILTER ( ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", [Product Revenue] ), NOT ISBLANK ( [@Revenue] ) ),
+			        "@Rounded", ROUND ( [@Revenue], 2 )
+			    )
+			VAR TotalRevenue = SUMX ( SellerRevenue, [@Revenue] )
+			VAR WithCumulative =
+			    ADDCOLUMNS (
+			        SellerRevenue,
+			        "@Cumulative",
+			            VAR CurrentRevenue = [@Rounded]
+			            RETURN DIVIDE ( SUMX ( FILTER ( SellerRevenue, [@Rounded] >= CurrentRevenue ), [@Revenue] ), TotalRevenue )
+			    )
+			VAR Threshold = MAXX ( FILTER ( WithCumulative, [@Cumulative] >= 0.80 ), [@Rounded] )
+			RETURN COUNTROWS ( FILTER ( SellerRevenue, [@Rounded] >= Threshold ) )
+		formatString: #,0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Sellers to Reach 80% Revenue Share' = DIVIDE ( [Sellers to Reach 80% Revenue], [Sellers with Sales] )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Revenue Rank' =
+			IF (
+			    HASONEVALUE ( dim_seller[seller_id] ) && NOT ISBLANK ( [Product Revenue] ),
+			    RANKX (
+			        FILTER ( ALLSELECTED ( dim_seller[seller_id] ), NOT ISBLANK ( [Product Revenue] ) ),
+			        ROUND ( [Product Revenue], 2 ), , DESC, SKIP
+			    )
+			)
+		formatString: 0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Historical Seller Revenue Rank' =
+			VAR CurrentSeller = SELECTEDVALUE ( dim_seller[seller_id] )
+			VAR AllSellers =
+			    CALCULATETABLE (
+			        ADDCOLUMNS ( VALUES ( dim_seller[seller_id] ), "@Revenue", ROUND ( [Product Revenue], 2 ) ),
+			        REMOVEFILTERS ()
+			    )
+			VAR CurrentRevenue = MAXX ( FILTER ( AllSellers, dim_seller[seller_id] = CurrentSeller ), [@Revenue] )
+			RETURN
+			    IF (
+			        NOT ISBLANK ( CurrentSeller ) && NOT ISBLANK ( CurrentRevenue ),
+			        COUNTROWS ( FILTER ( AllSellers, [@Revenue] > CurrentRevenue ) ) + 1
+			    )
+		formatString: 0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Deliveries (G'', Single Seller)' =
+			CALCULATE (
+			    COUNTROWS ( fact_orders ),
+			    TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+			    KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+			    KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 )
+			)
+		formatString: #,0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Late Deliveries (G'', Single Seller)' =
+			CALCULATE (
+			    SUM ( fact_orders[is_late_delivery] ),
+			    TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+			    KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+			    KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 )
+			)
+		formatString: #,0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Delay Rate' = DIVIDE ( [Seller Late Deliveries (G', Single Seller)], [Seller Deliveries (G', Single Seller)] )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Delay Rate (Eligible Sellers)' = IF ( [Seller Meets Punctuality Threshold] = 1, [Seller Delay Rate] )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Delay Rate CI Low' =
+			VAR N = [Seller Deliveries (G', Single Seller)]
+			VAR P = DIVIDE ( [Seller Late Deliveries (G', Single Seller)], N )
+			VAR Z = 1.96
+			VAR Denominator = 1 + Z ^ 2 / N
+			VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+			VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+			RETURN IF ( N > 0, Centre - HalfWidth )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Delay Rate CI High' =
+			VAR N = [Seller Deliveries (G', Single Seller)]
+			VAR P = DIVIDE ( [Seller Late Deliveries (G', Single Seller)], N )
+			VAR Z = 1.96
+			VAR Denominator = 1 + Z ^ 2 / N
+			VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+			VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+			RETURN IF ( N > 0, Centre + HalfWidth )
+		formatString: 0.00%
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Reviews (Single Seller)' =
+			CALCULATE (
+			    COUNTROWS ( fact_reviews ),
+			    KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ),
+			    TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+			    KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+			    KEEPFILTERS ( fact_orders[order_status] = "delivered" )
+			)
+		formatString: #,0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Avg Review Score' =
+			CALCULATE (
+			    AVERAGE ( fact_reviews[review_score] ),
+			    KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ),
+			    TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+			    KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+			    KEEPFILTERS ( fact_orders[order_status] = "delivered" )
+			)
+		formatString: 0.00
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Median Delivery Days (E)' =
+			CALCULATE (
+			    MEDIAN ( fact_orders[delivery_time_days] ),
+			    TREATAS ( VALUES ( fact_order_items[order_id] ), fact_orders[order_id] ),
+			    KEEPFILTERS ( fact_orders[is_single_seller] = 1 ),
+			    KEEPFILTERS ( fact_orders[in_population_e] = 1 )
+			)
+		formatString: 0.0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Meets Punctuality Threshold' = IF ( [Seller Deliveries (G', Single Seller)] >= 50, 1, 0 )
+		formatString: 0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Seller Meets Satisfaction Threshold' = IF ( [Seller Reviews (Single Seller)] >= 50, 1, 0 )
+		formatString: 0
+		displayFolder: 04 Products & Sellers
+
+	measure 'Deliveries (G'')' = CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 ) )
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'Late Deliveries (G'')' = CALCULATE ( SUM ( fact_orders[is_late_delivery] ), KEEPFILTERS ( fact_orders[in_population_g_prime] = 1 ) )
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'On-Time Deliveries (G'')' = [Deliveries (G')] - [Late Deliveries (G')]
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'Delay Rate' = DIVIDE ( [Late Deliveries (G')], [Deliveries (G')] )
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'Delay Rate CI Low' =
+			VAR N = [Deliveries (G')]
+			VAR P = DIVIDE ( [Late Deliveries (G')], N )
+			VAR Z = 1.96
+			VAR Denominator = 1 + Z ^ 2 / N
+			VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+			VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+			RETURN IF ( N > 0, Centre - HalfWidth )
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'Delay Rate CI High' =
+			VAR N = [Deliveries (G')]
+			VAR P = DIVIDE ( [Late Deliveries (G')], N )
+			VAR Z = 1.96
+			VAR Denominator = 1 + Z ^ 2 / N
+			VAR Centre = ( P + Z ^ 2 / ( 2 * N ) ) / Denominator
+			VAR HalfWidth = Z * SQRT ( P * ( 1 - P ) / N + Z ^ 2 / ( 4 * N ^ 2 ) ) / Denominator
+			RETURN IF ( N > 0, Centre + HalfWidth )
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'On-Time Delivery Rate' = DIVIDE ( [On-Time Deliveries (G')], [Deliveries (G')] )
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'On-Time Delivery Rate CI Low' =
+			VAR Upper = [Delay Rate CI High]
+			RETURN IF ( NOT ISBLANK ( Upper ), 1 - Upper )
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'On-Time Delivery Rate CI High' =
+			VAR Lower = [Delay Rate CI Low]
+			RETURN IF ( NOT ISBLANK ( Lower ), 1 - Lower )
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'Delay Rate (G Sensitivity)' =
+			DIVIDE (
+			    CALCULATE ( SUM ( fact_orders[is_late_delivery] ), KEEPFILTERS ( fact_orders[in_population_g] = 1 ) ),
+			    CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[in_population_g] = 1 ) )
+			)
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'Orders (E)' = CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'Median Delivery Time (E)' = CALCULATE ( MEDIAN ( fact_orders[delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+		formatString: 0.0
+		displayFolder: 05 Logistics
+
+	measure 'Avg Delivery Time (E)' = CALCULATE ( AVERAGE ( fact_orders[delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+		formatString: 0.00
+		displayFolder: 05 Logistics
+
+	measure 'Median Estimated Delivery Time (E)' = CALCULATE ( MEDIAN ( fact_orders[estimated_delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+		formatString: 0.0
+		displayFolder: 05 Logistics
+
+	measure 'Avg Estimated Delivery Time (E)' = CALCULATE ( AVERAGE ( fact_orders[estimated_delivery_time_days] ), KEEPFILTERS ( fact_orders[in_population_e] = 1 ) )
+		formatString: 0.00
+		displayFolder: 05 Logistics
+
+	measure 'Delivered Orders (Single Seller)' =
+			CALCULATE (
+			    COUNTROWS ( fact_orders ),
+			    KEEPFILTERS ( fact_orders[order_status] = "delivered" ),
+			    KEEPFILTERS ( fact_orders[is_single_seller] = 1 )
+			)
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'Avg Order Freight (Single Seller)' =
+			DIVIDE (
+			    CONVERT ( CALCULATE ( [Freight Revenue], KEEPFILTERS ( fact_orders[is_single_seller] = 1 ) ), DOUBLE ),
+			    [Delivered Orders (Single Seller)]
+			)
+		formatString: "R$ "#,0.00
+		displayFolder: 05 Logistics
+
+	measure 'Deliveries (G'', Single Seller)' = CALCULATE ( [Deliveries (G')], KEEPFILTERS ( fact_orders[is_single_seller] = 1 ) )
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'Late Deliveries (G'', Single Seller)' = CALCULATE ( [Late Deliveries (G')], KEEPFILTERS ( fact_orders[is_single_seller] = 1 ) )
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'Delay Rate (Single Seller)' = DIVIDE ( [Late Deliveries (G', Single Seller)], [Deliveries (G', Single Seller)] )
+		formatString: 0.00%
+		displayFolder: 05 Logistics
+
+	measure 'Deliveries without Distance (G'', Single Seller)' = CALCULATE ( [Deliveries (G', Single Seller)], KEEPFILTERS ( ISBLANK ( fact_orders[distance_km] ) ) )
+		formatString: #,0
+		displayFolder: 05 Logistics
+
+	measure 'Payment Records' = COUNTROWS ( fact_payments )
+		formatString: #,0
+		displayFolder: 06 Payments
+
+	measure 'Payment Value' = SUM ( fact_payments[payment_value] )
+		formatString: "R$ "#,0.00
+		displayFolder: 06 Payments
+
+	measure 'Orders with Payments' = DISTINCTCOUNT ( fact_payments[order_id] )
+		formatString: #,0
+		displayFolder: 06 Payments
+
+	measure 'Payment Value Share' = DIVIDE ( [Payment Value], CALCULATE ( [Payment Value], ALLSELECTED ( fact_payments[payment_type] ) ) )
+		formatString: 0.00%
+		displayFolder: 06 Payments
+
+	measure 'Orders Using Method Share' = DIVIDE ( [Orders with Payments], CALCULATE ( [Orders with Payments], ALLSELECTED ( fact_payments[payment_type] ) ) )
+		formatString: 0.00%
+		displayFolder: 06 Payments
+
+	measure 'Card Payments (Valid Installments)' =
+			CALCULATE (
+			    COUNTROWS ( fact_payments ),
+			    KEEPFILTERS ( fact_payments[payment_type] = "credit_card" ),
+			    KEEPFILTERS ( fact_payments[has_invalid_installments] = 0 )
+			)
+		formatString: #,0
+		displayFolder: 06 Payments
+
+	measure 'Installment Payments' = CALCULATE ( [Card Payments (Valid Installments)], KEEPFILTERS ( fact_payments[payment_installments] > 1 ) )
+		formatString: #,0
+		displayFolder: 06 Payments
+
+	measure 'Installment Rate' = DIVIDE ( [Installment Payments], [Card Payments (Valid Installments)] )
+		formatString: 0.00%
+		displayFolder: 06 Payments
+
+	measure 'Avg Installments' =
+			CALCULATE (
+			    AVERAGE ( fact_payments[payment_installments] ),
+			    KEEPFILTERS ( fact_payments[payment_type] = "credit_card" ),
+			    KEEPFILTERS ( fact_payments[has_invalid_installments] = 0 )
+			)
+		formatString: 0.00
+		displayFolder: 06 Payments
+
+	measure 'Card Payments Share' =
+			DIVIDE (
+			    [Card Payments (Valid Installments)],
+			    CALCULATE ( [Card Payments (Valid Installments)], ALLSELECTED ( fact_payments[installments_group] ) )
+			)
+		formatString: 0.00%
+		displayFolder: 06 Payments
+
+	measure 'Reviews (Latest)' = CALCULATE ( COUNTROWS ( fact_reviews ), KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ) )
+		formatString: #,0
+		displayFolder: 07 Satisfaction
+
+	measure 'Avg Review Score' = CALCULATE ( AVERAGE ( fact_reviews[review_score] ), KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ) )
+		formatString: 0.00
+		displayFolder: 07 Satisfaction
+
+	measure 'Median Review Score' = CALCULATE ( MEDIAN ( fact_reviews[review_score] ), KEEPFILTERS ( fact_reviews[is_latest_review] = 1 ) )
+		formatString: 0.0
+		displayFolder: 07 Satisfaction
+
+	measure '1-Star Review Share' = DIVIDE ( CALCULATE ( [Reviews (Latest)], KEEPFILTERS ( fact_reviews[review_score] = 1 ) ), [Reviews (Latest)] )
+		formatString: 0.00%
+		displayFolder: 07 Satisfaction
+
+	measure '5-Star Review Share' = DIVIDE ( CALCULATE ( [Reviews (Latest)], KEEPFILTERS ( fact_reviews[review_score] = 5 ) ), [Reviews (Latest)] )
+		formatString: 0.00%
+		displayFolder: 07 Satisfaction
+
+	measure 'Review Share' = DIVIDE ( [Reviews (Latest)], CALCULATE ( [Reviews (Latest)], ALLSELECTED ( fact_reviews[review_score] ) ) )
+		formatString: 0.00%
+		displayFolder: 07 Satisfaction
+
+	measure 'Label Purchase Date' =
+			VAR PeriodLabel = [Selected Period Label]
+			RETURN IF ( ISBLANK ( PeriodLabel ), "Purchase date: no orders in the selection", "Purchase date: " & PeriodLabel )
+		displayFolder: 99 Display Labels
+
+	measure 'Label On-Time Delivery Rate CI' =
+			VAR Low = [On-Time Delivery Rate CI Low]
+			VAR High = [On-Time Delivery Rate CI High]
+			RETURN IF ( NOT ISBLANK ( Low ) && NOT ISBLANK ( High ), "95% CI [" & FORMAT ( Low, "0.00%" ) & "; " & FORMAT ( High, "0.00%" ) & "]" )
+		displayFolder: 99 Display Labels
+
+	measure 'Label Delay Rate CI' =
+			VAR Low = [Delay Rate CI Low]
+			VAR High = [Delay Rate CI High]
+			RETURN IF ( NOT ISBLANK ( Low ) && NOT ISBLANK ( High ), "95% CI [" & FORMAT ( Low, "0.00%" ) & "; " & FORMAT ( High, "0.00%" ) & "]" )
+		displayFolder: 99 Display Labels
+
+	measure 'Label Sellers to Reach 80%' =
+			VAR Sellers = [Sellers to Reach 80% Revenue]
+			RETURN IF ( NOT ISBLANK ( Sellers ), FORMAT ( Sellers, "#,0" ) & " sellers reach 80% of revenue" )
+		displayFolder: 99 Display Labels
+
+	measure 'Label Orders without Distance' = "Orders without distance (excluded from bands): " & FORMAT ( COALESCE ( [Deliveries without Distance (G', Single Seller)], 0 ), "#,0" )
+		displayFolder: 99 Display Labels
+
+	measure 'Label Purchase Period' =
+			VAR PeriodLabel = [Selected Period Label]
+			VAR Separator = SEARCH ( " – ", PeriodLabel, 1, 0 )
+			VAR FirstMonth = IF ( Separator > 0, LEFT ( PeriodLabel, Separator - 1 ), PeriodLabel )
+			VAR LastMonth = IF ( Separator > 0, MID ( PeriodLabel, Separator + 3, 20 ), PeriodLabel )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( PeriodLabel ), "Purchase date: no orders in the selection",
+			        FirstMonth = LastMonth, "Purchase date: " & FirstMonth,
+			        "Purchase date: " & PeriodLabel
+			    )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Product Revenue' =
+			VAR SourceValue = [Product Revenue]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), "R$ " & FORMAT ( SourceValue, "#,0.00", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Freight Revenue' =
+			VAR SourceValue = [Freight Revenue]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), "R$ " & FORMAT ( SourceValue, "#,0.00", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Total Orders' =
+			VAR SourceValue = [Total Orders]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Delivered Orders Share' =
+			VAR SourceValue = [Delivered Orders Share]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Product AOV' =
+			VAR SourceValue = [Product AOV]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), "R$ " & FORMAT ( SourceValue, "#,0.00", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip On-Time Deliveries (G'')' =
+			VAR SourceValue = [On-Time Deliveries (G')]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Deliveries (G'')' =
+			VAR SourceValue = [Deliveries (G')]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Reviews (Latest)' =
+			VAR SourceValue = [Reviews (Latest)]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Delivered Orders' =
+			VAR SourceValue = [Delivered Orders]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Active Customers (Monthly Sum)' =
+			VAR SourceValue = [Active Customers (Monthly Sum)]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Repeat Customers (Selected Period)' =
+			VAR SourceValue = [Repeat Customers (Selected Period)]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Unique Customers' =
+			VAR SourceValue = [Unique Customers]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Historical Repeat Customers' =
+			VAR SourceValue = [Historical Repeat Customers]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Historical Customers with Delivered Orders' =
+			VAR SourceValue = [Historical Customers with Delivered Orders]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Historical Same-Day Repeat Customers' =
+			VAR SourceValue = [Historical Same-Day Repeat Customers]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Historical Other-Day Repeat Customers' =
+			VAR SourceValue = [Historical Other-Day Repeat Customers]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Sellers to Reach 80% Revenue Share' =
+			VAR SourceValue = [Sellers to Reach 80% Revenue Share]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Top 20% Sellers Revenue Share' =
+			VAR SourceValue = [Top 20% Sellers Revenue Share]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Late Deliveries (G'')' =
+			VAR SourceValue = [Late Deliveries (G')]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Orders (E)' =
+			VAR SourceValue = [Orders (E)]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Delay Rate (G Sensitivity)' =
+			VAR SourceValue = [Delay Rate (G Sensitivity)]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Installment Payments' =
+			VAR SourceValue = [Installment Payments]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Card Payments (Valid Installments)' =
+			VAR SourceValue = [Card Payments (Valid Installments)]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip Median Review Score' =
+			VAR SourceValue = [Median Review Score]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.0", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	measure 'Tooltip 5-Star Review Share' =
+			VAR SourceValue = [5-Star Review Share]
+			RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+		displayFolder: 99 Display Labels
+
+	column Value
+		isHidden
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Value]
+
+	partition _Measures = calculated
+		mode: import
+		source = ROW ( "Value", BLANK () )
+

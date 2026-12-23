@@ -1,0 +1,61 @@
+// -----------------------------------------------------------------------------
+// VAL-01. Totales históricos: KPI comerciales, clientes, logística, pagos y satisfacción
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Checks =
+    UNION (
+        ROW ( "area", "Commercial", "check", "Delivered Orders", "expected", 96478, "actual", [Delivered Orders], "tolerance", 0 ),
+        ROW ( "area", "Commercial", "check", "Total Orders", "expected", 99441, "actual", [Total Orders], "tolerance", 0 ),
+        ROW ( "area", "Commercial", "check", "Items Sold", "expected", 110197, "actual", [Items Sold], "tolerance", 0 ),
+        ROW ( "area", "Commercial", "check", "Product Revenue", "expected", 13221498.11, "actual", [Product Revenue], "tolerance", 0.005 ),
+        ROW ( "area", "Commercial", "check", "Freight Revenue", "expected", 2198275.64, "actual", [Freight Revenue], "tolerance", 0.005 ),
+        ROW ( "area", "Commercial", "check", "Gross Sales Value", "expected", 15419773.75, "actual", [Gross Sales Value], "tolerance", 0.005 ),
+        ROW ( "area", "Commercial", "check", "Product AOV", "expected", 137.041586, "actual", [Product AOV], "tolerance", 0.000001 ),
+        ROW ( "area", "Commercial", "check", "Total AOV", "expected", 159.826839, "actual", [Total AOV], "tolerance", 0.000001 ),
+        ROW ( "area", "Trends", "check", "GSV YoY Growth Jan-Aug", "expected", 1.43358260, "actual", [GSV YoY Growth Jan-Aug], "tolerance", 0.0000001 ),
+        ROW ( "area", "Trends", "check", "Orders YoY Growth Jan-Aug", "expected", 1.35070533, "actual", [Orders YoY Growth Jan-Aug], "tolerance", 0.0000001 ),
+        ROW ( "area", "Trends", "check", "Delivered Orders YoY Growth Jan-Aug", "expected", 1.39944540, "actual", [Delivered Orders YoY Growth Jan-Aug], "tolerance", 0.0000001 ),
+        ROW ( "area", "Customers", "check", "Unique Customers", "expected", 93358, "actual", [Unique Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Repeat Customers", "expected", 2801, "actual", [Historical Repeat Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Repeat Customer Rate", "expected", DIVIDE ( 2801, 93358 ), "actual", [Historical Repeat Customer Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Customers", "check", "Repeat Customer Rate (Selected Period), sin filtros", "expected", DIVIDE ( 2801, 93358 ), "actual", [Repeat Customer Rate (Selected Period)], "tolerance", 0.0000001 ),
+        ROW ( "area", "Customers", "check", "Historical Same-Day Repeat Customers", "expected", 829, "actual", [Historical Same-Day Repeat Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Other-Day Repeat Customers", "expected", 1972, "actual", [Historical Other-Day Repeat Customers], "tolerance", 0 ),
+        ROW ( "area", "Customers", "check", "Historical Median Days to Second Purchase", "expected", 29, "actual", [Historical Median Days to Second Purchase], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Deliveries (G')", "expected", 96386, "actual", [Deliveries (G')], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Late Deliveries (G')", "expected", 6533, "actual", [Late Deliveries (G')], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate", "expected", DIVIDE ( 6533, 96386 ), "actual", [Delay Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate CI Low", "expected", 0.06620979, "actual", [Delay Rate CI Low], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate CI High", "expected", 0.06938377, "actual", [Delay Rate CI High], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "On-Time Delivery Rate", "expected", 1 - DIVIDE ( 6533, 96386 ), "actual", [On-Time Delivery Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Logistics", "check", "On-Time Delivery Rate CI Low", "expected", 0.93061623, "actual", [On-Time Delivery Rate CI Low], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "On-Time Delivery Rate CI High", "expected", 0.93379021, "actual", [On-Time Delivery Rate CI High], "tolerance", 0.00000001 ),
+        ROW ( "area", "Logistics", "check", "Delay Rate (G Sensitivity)", "expected", DIVIDE ( 6509, 95082 ), "actual", [Delay Rate (G Sensitivity)], "tolerance", 0.0000001 ),
+        ROW ( "area", "Logistics", "check", "Orders (E)", "expected", 94786, "actual", [Orders (E)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Median Delivery Time (E)", "expected", 10, "actual", [Median Delivery Time (E)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Avg Delivery Time (E)", "expected", 12.323022, "actual", [Avg Delivery Time (E)], "tolerance", 0.000001 ),
+        ROW ( "area", "Logistics", "check", "Median Estimated Delivery Time (E)", "expected", 24, "actual", [Median Estimated Delivery Time (E)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Delivered Orders (Single Seller)", "expected", 95203, "actual", [Delivered Orders (Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Deliveries (G', Single Seller)", "expected", 95132, "actual", [Deliveries (G', Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Late Deliveries (G', Single Seller)", "expected", 6520, "actual", [Late Deliveries (G', Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Logistics", "check", "Deliveries without Distance (G', Single Seller)", "expected", 471, "actual", [Deliveries without Distance (G', Single Seller)], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Payment Records", "expected", 103886, "actual", [Payment Records], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Payment Value", "expected", 16008872.12, "actual", [Payment Value], "tolerance", 0.005 ),
+        ROW ( "area", "Payments", "check", "Orders with Payments", "expected", 99440, "actual", [Orders with Payments], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Card Payments (Valid Installments)", "expected", 76793, "actual", [Card Payments (Valid Installments)], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Installment Payments", "expected", 51338, "actual", [Installment Payments], "tolerance", 0 ),
+        ROW ( "area", "Payments", "check", "Installment Rate", "expected", DIVIDE ( 51338, 76793 ), "actual", [Installment Rate], "tolerance", 0.0000001 ),
+        ROW ( "area", "Payments", "check", "Avg Installments", "expected", 3.507247, "actual", [Avg Installments], "tolerance", 0.000001 ),
+        ROW ( "area", "Satisfaction", "check", "Reviews (Latest)", "expected", 98673, "actual", [Reviews (Latest)], "tolerance", 0 ),
+        ROW ( "area", "Satisfaction", "check", "Avg Review Score", "expected", 4.086265, "actual", [Avg Review Score], "tolerance", 0.000001 ),
+        ROW ( "area", "Satisfaction", "check", "Median Review Score", "expected", 5, "actual", [Median Review Score], "tolerance", 0 ),
+        ROW ( "area", "Satisfaction", "check", "1-Star Review Share", "expected", 0.11518855, "actual", [1-Star Review Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Satisfaction", "check", "5-Star Review Share", "expected", 0.57767576, "actual", [5-Star Review Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Sellers", "check", "Sellers with Sales", "expected", 2970, "actual", [Sellers with Sales], "tolerance", 0 ),
+        ROW ( "area", "Sellers", "check", "Top 10% Sellers Revenue Share", "expected", 0.67110976, "actual", [Top 10% Sellers Revenue Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Sellers", "check", "Top 20% Sellers Revenue Share", "expected", 0.82287647, "actual", [Top 20% Sellers Revenue Share], "tolerance", 0.00000001 ),
+        ROW ( "area", "Sellers", "check", "Sellers to Reach 80% Revenue", "expected", 533, "actual", [Sellers to Reach 80% Revenue], "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )
+ORDER BY [area], [check]

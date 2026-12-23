@@ -1,0 +1,24 @@
+// -----------------------------------------------------------------------------
+// VAL-11. Cohortes, tramos de importe por pedido y grupos de estado
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Checks =
+    UNION (
+        ROW ( "check", "Cohort retention k = 1 (trend cohorts)", "expected", DIVIDE ( 420, 86950 ), "actual",
+              CALCULATE ( [Cohort Retention], mart_cohort_retention[is_cohort_in_trend_period] = 1, mart_cohort_retention[months_since_first_purchase] = 1 ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Cohort retention k = 12 (trend cohorts)", "expected", DIVIDE ( 36, 21401 ), "actual",
+              CALCULATE ( [Cohort Retention], mart_cohort_retention[is_cohort_in_trend_period] = 1, mart_cohort_retention[months_since_first_purchase] = 12 ), "tolerance", 0.0000001 ),
+        ROW ( "check", "Cohort customers (k = 0, all cohorts)", "expected", 93358, "actual",
+              CALCULATE ( [Cohort Customers], mart_cohort_retention[months_since_first_purchase] = 0 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 0-50: orders", "expected", 16508, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 1 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 50-100: orders", "expected", 29420, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 2 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 100-200: orders", "expected", 31011, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 3 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 200-500: orders", "expected", 15465, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 4 ), "tolerance", 0 ),
+        ROW ( "check", "Value band 500-1,000: orders", "expected", 2967, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 5 ), "tolerance", 0 ),
+        ROW ( "check", "Value band >1,000: orders", "expected", 1107, "actual", CALCULATE ( [Delivered Orders in Value Band], order_value_bands[band_order] = 6 ), "tolerance", 0 ),
+        ROW ( "check", "Value band >1,000: GSV", "expected", 1749306.14, "actual", CALCULATE ( [GSV in Value Band], order_value_bands[band_order] = 6 ), "tolerance", 0.005 ),
+        ROW ( "check", "Status group: canceled or unavailable", "expected", 1234, "actual", CALCULATE ( [Total Orders], fact_orders[status_group] = "Canceled or unavailable" ), "tolerance", 0 ),
+        ROW ( "check", "Status group: in progress or no delivery recorded", "expected", 1729, "actual", CALCULATE ( [Total Orders], fact_orders[status_group] = "In progress or no delivery recorded" ), "tolerance", 0 )
+    )
+RETURN
+    ADDCOLUMNS ( Checks, "ok", ABS ( [actual] - [expected] ) <= [tolerance] )

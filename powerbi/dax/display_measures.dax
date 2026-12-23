@@ -1,0 +1,193 @@
+// =============================================================================
+// powerbi/dax/display_measures.dax
+// Medidas de presentación del dashboard (Fase 6, entrega 2). También viven en '_Measures',
+// en la carpeta "99 Display Labels".
+//
+// Solo construyen textos para subtítulos, notas y tooltips de tarjetas, a partir de medidas ya
+// validadas en dax/measures.dax. No calculan ni redefinen ningún KPI: un cambio en las
+// medidas de origen se refleja aquí automáticamente. La validación las comprueba aparte
+// de las 102 medidas KPI.
+//
+// Mismo formato que measures.dax ("// carpeta | formato | descripción" + MEASURE).
+// =============================================================================
+
+DEFINE
+
+    // 99 Display Labels | texto | Subtítulo de cabecera: "Purchase date: Jan 2017 – Aug 2018" (usa Selected Period Label)
+    MEASURE '_Measures'[Label Purchase Date] =
+        VAR PeriodLabel = [Selected Period Label]
+        RETURN IF ( ISBLANK ( PeriodLabel ), "Purchase date: no orders in the selection", "Purchase date: " & PeriodLabel )
+
+    // 99 Display Labels | texto | Subtítulo: "95% CI [low; high]" de la On-Time Delivery Rate (límites de Wilson ya validados)
+    MEASURE '_Measures'[Label On-Time Delivery Rate CI] =
+        VAR Low = [On-Time Delivery Rate CI Low]
+        VAR High = [On-Time Delivery Rate CI High]
+        RETURN IF ( NOT ISBLANK ( Low ) && NOT ISBLANK ( High ), "95% CI [" & FORMAT ( Low, "0.00%" ) & "; " & FORMAT ( High, "0.00%" ) & "]" )
+
+    // 99 Display Labels | texto | Subtítulo: "95% CI [low; high]" de la Delay Rate (límites de Wilson ya validados)
+    MEASURE '_Measures'[Label Delay Rate CI] =
+        VAR Low = [Delay Rate CI Low]
+        VAR High = [Delay Rate CI High]
+        RETURN IF ( NOT ISBLANK ( Low ) && NOT ISBLANK ( High ), "95% CI [" & FORMAT ( Low, "0.00%" ) & "; " & FORMAT ( High, "0.00%" ) & "]" )
+
+    // 99 Display Labels | texto | Subtítulo: "N sellers reach 80% of revenue" (usa Sellers to Reach 80% Revenue)
+    MEASURE '_Measures'[Label Sellers to Reach 80%] =
+        VAR Sellers = [Sellers to Reach 80% Revenue]
+        RETURN IF ( NOT ISBLANK ( Sellers ), FORMAT ( Sellers, "#,0" ) & " sellers reach 80% of revenue" )
+
+    // 99 Display Labels | texto | Nota: "Orders without distance: N" (usa Deliveries without Distance (G', Single Seller))
+    MEASURE '_Measures'[Label Orders without Distance] =
+        "Orders without distance (excluded from bands): " & FORMAT ( COALESCE ( [Deliveries without Distance (G', Single Seller)], 0 ), "#,0" )
+
+    // -------------------------------------------------------------------------
+    // Revisión final de presentación (Fase 6). Medidas añadidas sin modificar las anteriores:
+    //   - Label Purchase Period: subtítulo con un solo mes ("Nov 2017") o un intervalo.
+    //   - Tooltip <medida>: el visual de tarjeta (cardVisual) formatea los campos de su tooltip
+    //     con la configuración regional de la interfaz de Power BI Desktop, no con la del informe
+    //     (en-US): con Desktop en español mostraba "89.853". Estas medidas devuelven el mismo valor
+    //     como texto, con el formato de la medida de origen y la configuración regional en-US
+    //     explícita. Solo se usan en los tooltips de las tarjetas KPI. (La variable no puede llamarse
+    //     Value: es una palabra reservada de DAX.)
+    // -------------------------------------------------------------------------
+
+    // 99 Display Labels | texto | Subtítulo de cabecera: "Purchase date: Nov 2017" si el contexto es un solo mes, "Purchase date: Jan 2017 – Aug 2018" si son varios (usa Selected Period Label). Sustituye a Label Purchase Date en los visuales (revisión final de presentación)
+    MEASURE '_Measures'[Label Purchase Period] =
+        VAR PeriodLabel = [Selected Period Label]
+        VAR Separator = SEARCH ( " – ", PeriodLabel, 1, 0 )
+        VAR FirstMonth = IF ( Separator > 0, LEFT ( PeriodLabel, Separator - 1 ), PeriodLabel )
+        VAR LastMonth = IF ( Separator > 0, MID ( PeriodLabel, Separator + 3, 20 ), PeriodLabel )
+        RETURN
+            SWITCH (
+                TRUE (),
+                ISBLANK ( PeriodLabel ), "Purchase date: no orders in the selection",
+                FirstMonth = LastMonth, "Purchase date: " & FirstMonth,
+                "Purchase date: " & PeriodLabel
+            )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Product Revenue] con su formato ("R$ "#,0.00) fijado en en-US
+    MEASURE '_Measures'[Tooltip Product Revenue] =
+        VAR SourceValue = [Product Revenue]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), "R$ " & FORMAT ( SourceValue, "#,0.00", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Freight Revenue] con su formato ("R$ "#,0.00) fijado en en-US
+    MEASURE '_Measures'[Tooltip Freight Revenue] =
+        VAR SourceValue = [Freight Revenue]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), "R$ " & FORMAT ( SourceValue, "#,0.00", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Total Orders] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Total Orders] =
+        VAR SourceValue = [Total Orders]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Delivered Orders Share] con su formato (0.00%) fijado en en-US
+    MEASURE '_Measures'[Tooltip Delivered Orders Share] =
+        VAR SourceValue = [Delivered Orders Share]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Product AOV] con su formato ("R$ "#,0.00) fijado en en-US
+    MEASURE '_Measures'[Tooltip Product AOV] =
+        VAR SourceValue = [Product AOV]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), "R$ " & FORMAT ( SourceValue, "#,0.00", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [On-Time Deliveries (G')] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip On-Time Deliveries (G')] =
+        VAR SourceValue = [On-Time Deliveries (G')]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Deliveries (G')] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Deliveries (G')] =
+        VAR SourceValue = [Deliveries (G')]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Reviews (Latest)] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Reviews (Latest)] =
+        VAR SourceValue = [Reviews (Latest)]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Delivered Orders] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Delivered Orders] =
+        VAR SourceValue = [Delivered Orders]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Active Customers (Monthly Sum)] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Active Customers (Monthly Sum)] =
+        VAR SourceValue = [Active Customers (Monthly Sum)]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Repeat Customers (Selected Period)] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Repeat Customers (Selected Period)] =
+        VAR SourceValue = [Repeat Customers (Selected Period)]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Unique Customers] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Unique Customers] =
+        VAR SourceValue = [Unique Customers]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Historical Repeat Customers] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Historical Repeat Customers] =
+        VAR SourceValue = [Historical Repeat Customers]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Historical Customers with Delivered Orders] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Historical Customers with Delivered Orders] =
+        VAR SourceValue = [Historical Customers with Delivered Orders]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Historical Same-Day Repeat Customers] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Historical Same-Day Repeat Customers] =
+        VAR SourceValue = [Historical Same-Day Repeat Customers]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Historical Other-Day Repeat Customers] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Historical Other-Day Repeat Customers] =
+        VAR SourceValue = [Historical Other-Day Repeat Customers]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Sellers to Reach 80% Revenue Share] con su formato (0.00%) fijado en en-US
+    MEASURE '_Measures'[Tooltip Sellers to Reach 80% Revenue Share] =
+        VAR SourceValue = [Sellers to Reach 80% Revenue Share]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Top 20% Sellers Revenue Share] con su formato (0.00%) fijado en en-US
+    MEASURE '_Measures'[Tooltip Top 20% Sellers Revenue Share] =
+        VAR SourceValue = [Top 20% Sellers Revenue Share]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Late Deliveries (G')] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Late Deliveries (G')] =
+        VAR SourceValue = [Late Deliveries (G')]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Orders (E)] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Orders (E)] =
+        VAR SourceValue = [Orders (E)]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Delay Rate (G Sensitivity)] con su formato (0.00%) fijado en en-US
+    MEASURE '_Measures'[Tooltip Delay Rate (G Sensitivity)] =
+        VAR SourceValue = [Delay Rate (G Sensitivity)]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Installment Payments] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Installment Payments] =
+        VAR SourceValue = [Installment Payments]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Card Payments (Valid Installments)] con su formato (#,0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Card Payments (Valid Installments)] =
+        VAR SourceValue = [Card Payments (Valid Installments)]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "#,0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [Median Review Score] con su formato (0.0) fijado en en-US
+    MEASURE '_Measures'[Tooltip Median Review Score] =
+        VAR SourceValue = [Median Review Score]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.0", "en-US" ) )
+
+    // 99 Display Labels | texto | Tooltip de tarjeta KPI: [5-Star Review Share] con su formato (0.00%) fijado en en-US
+    MEASURE '_Measures'[Tooltip 5-Star Review Share] =
+        VAR SourceValue = [5-Star Review Share]
+        RETURN IF ( NOT ISBLANK ( SourceValue ), FORMAT ( SourceValue, "0.00%", "en-US" ) )
+
+EVALUATE
+ROW ( "Display measures", 31 )

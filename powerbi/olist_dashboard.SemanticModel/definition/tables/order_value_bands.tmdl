@@ -1,0 +1,51 @@
+table order_value_bands
+
+	column band_order
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: band_order
+
+	column order_value_band
+		dataType: string
+		summarizeBy: none
+		sourceColumn: order_value_band
+		sortByColumn: band_order
+
+	column lower_bound
+		dataType: double
+		summarizeBy: none
+		sourceColumn: lower_bound
+
+	column upper_bound
+		dataType: double
+		summarizeBy: none
+		sourceColumn: upper_bound
+
+	partition order_value_bands = m
+		mode: import
+		queryGroup: Auxiliary
+		source = ```
+				// order_value_bands: tabla estática de tramos de Gross Sales Value por pedido (mismos límites que q1_5,
+				// cerrados por la derecha: (0, 50], (50, 100], (100, 200], (200, 500], (500, 1.000], > 1.000).
+				// Tabla desconectada para la medida Delivered Orders in Value Band; no tiene relaciones.
+				// Nombre de la consulta: order_value_bands
+				let
+				    Source = #table(
+				        type table [band_order = Int64.Type, order_value_band = text, lower_bound = number, upper_bound = nullable number],
+				        {
+				            {1, "0-50", 0, 50},
+				            {2, "50-100", 50, 100},
+				            {3, "100-200", 100, 200},
+				            {4, "200-500", 200, 500},
+				            {5, "500-1,000", 500, 1000},
+				            {6, ">1,000", 1000, null}
+				        }
+				    )
+				in
+				    Source
+				
+				```
+
+	annotation PBI_ResultType = Table
+

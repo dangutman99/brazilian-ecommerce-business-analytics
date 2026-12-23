@@ -1,0 +1,56 @@
+// -----------------------------------------------------------------------------
+// VAL-08. Satisfacción frente a mart_satisfaction_by_delivery (12 grupos) y grupos de V12
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Groups =
+    SUMMARIZECOLUMNS (
+        fact_orders[delivery_outcome],
+        fact_orders[review_timing],
+        fact_orders[promise_status_at_answer],
+        "reviews_pbi", [Reviews (Latest)],
+        "score_pbi", [Avg Review Score]
+    )
+VAR Compared =
+    ADDCOLUMNS (
+        FILTER ( Groups, NOT ISBLANK ( [reviews_pbi] ) ),
+        "reviews_mart",
+            LOOKUPVALUE (
+                mart_satisfaction_by_delivery[reviews],
+                mart_satisfaction_by_delivery[delivery_outcome], fact_orders[delivery_outcome],
+                mart_satisfaction_by_delivery[review_timing], fact_orders[review_timing],
+                mart_satisfaction_by_delivery[promise_status_at_answer], COALESCE ( fact_orders[promise_status_at_answer], "not_applicable" )
+            ),
+        "score_mart",
+            LOOKUPVALUE (
+                mart_satisfaction_by_delivery[mean_score],
+                mart_satisfaction_by_delivery[delivery_outcome], fact_orders[delivery_outcome],
+                mart_satisfaction_by_delivery[review_timing], fact_orders[review_timing],
+                mart_satisfaction_by_delivery[promise_status_at_answer], COALESCE ( fact_orders[promise_status_at_answer], "not_applicable" )
+            )
+    )
+VAR Result =
+    ROW (
+        "groups_pbi", COUNTROWS ( Compared ),
+        "groups_mart", COUNTROWS ( mart_satisfaction_by_delivery ),
+        "groups_with_mismatches",
+            COUNTROWS ( FILTER ( Compared, [reviews_pbi] <> [reviews_mart] || ABS ( [score_pbi] - [score_mart] ) > 0.000001 ) ) + 0,
+        "on_time_answered_after_n", CALCULATE ( [Reviews (Latest)], fact_orders[delivery_outcome] = "on_time", fact_orders[review_timing] = "answered_after_delivery" ),
+        "on_time_answered_after_mean", CALCULATE ( [Avg Review Score], fact_orders[delivery_outcome] = "on_time", fact_orders[review_timing] = "answered_after_delivery" ),
+        "late_answered_after_n", CALCULATE ( [Reviews (Latest)], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_after_delivery" ),
+        "late_answered_after_mean", CALCULATE ( [Avg Review Score], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_after_delivery" ),
+        "late_expired_before_n",
+            CALCULATE ( [Reviews (Latest)], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_before_delivery", fact_orders[promise_status_at_answer] = "expired_at_answer" ),
+        "late_expired_before_mean",
+            CALCULATE ( [Avg Review Score], fact_orders[delivery_outcome] = "late", fact_orders[review_timing] = "answered_before_delivery", fact_orders[promise_status_at_answer] = "expired_at_answer" )
+    )
+RETURN
+    // Esperado: 12 / 12 / 0 | 89.263 y 4,29 | 1.907 y 3,72 | 4.430 y 1,63
+    // (las medias de V12 se publicaron redondeadas a 2 decimales: tolerancia 0,005; la comparación exacta es la del mart)
+    ADDCOLUMNS (
+        Result,
+        "ok",
+            [groups_pbi] = 12 && [groups_mart] = 12 && [groups_with_mismatches] = 0
+                && [on_time_answered_after_n] = 89263 && ABS ( [on_time_answered_after_mean] - 4.29 ) <= 0.005
+                && [late_answered_after_n] = 1907 && ABS ( [late_answered_after_mean] - 3.72 ) <= 0.005
+                && [late_expired_before_n] = 4430 && ABS ( [late_expired_before_mean] - 1.63 ) <= 0.005
+    )

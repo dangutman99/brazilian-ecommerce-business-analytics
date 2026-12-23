@@ -1,0 +1,28 @@
+relationship R1_fact_orders_dim_date
+	fromColumn: fact_orders.purchase_date_key
+	toColumn: dim_date.date_key
+
+relationship R2_fact_orders_dim_customer_person
+	fromColumn: fact_orders.customer_unique_id
+	toColumn: dim_customer_person.customer_unique_id
+
+relationship R3_fact_order_items_fact_orders
+	fromColumn: fact_order_items.order_id
+	toColumn: fact_orders.order_id
+
+relationship R4_fact_payments_fact_orders
+	fromColumn: fact_payments.order_id
+	toColumn: fact_orders.order_id
+
+relationship R5_fact_reviews_fact_orders
+	fromColumn: fact_reviews.order_id
+	toColumn: fact_orders.order_id
+
+relationship R6_fact_order_items_dim_product
+	fromColumn: fact_order_items.product_id
+	toColumn: dim_product.product_id
+
+relationship R7_fact_order_items_dim_seller
+	fromColumn: fact_order_items.seller_id
+	toColumn: dim_seller.seller_id
+

@@ -1,0 +1,25 @@
+// -----------------------------------------------------------------------------
+// VAL-09. Pagos por método
+// -----------------------------------------------------------------------------
+EVALUATE
+VAR Expected =
+    DATATABLE (
+        "payment_type", STRING, "expected_records", INTEGER, "expected_value", DOUBLE, "expected_orders", INTEGER,
+        {
+            { "credit_card", 76795, 12542084.19, 76505 },
+            { "boleto", 19784, 2869361.27, 19784 },
+            { "voucher", 5775, 379436.87, 3866 },
+            { "debit_card", 1529, 217989.79, 1528 },
+            { "not_defined", 3, 0, 3 }
+        }
+    )
+RETURN
+    ADDCOLUMNS (
+        Expected,
+        "ok",
+            VAR CurrentType = [payment_type]
+            RETURN
+                CALCULATE ( [Payment Records], fact_payments[payment_type] = CurrentType ) = [expected_records]
+                    && ABS ( COALESCE ( CALCULATE ( [Payment Value], fact_payments[payment_type] = CurrentType ), 0 ) - [expected_value] ) <= 0.005
+                    && CALCULATE ( [Orders with Payments], fact_payments[payment_type] = CurrentType ) = [expected_orders]
+    )
